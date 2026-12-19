@@ -12,6 +12,10 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.system.ErrnoException
 import android.system.OsConstants
@@ -57,6 +61,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class SongDownloadManager(
@@ -68,7 +73,70 @@ class SongDownloadManager(
     private val queueLock = Any()
     private var cancellationRevision = 0L
     private val consecutiveTransientFailures = AtomicInteger(0)
+    private val wifiCallbackRegistered = AtomicBoolean(false)
     private val json = Json { ignoreUnknownKeys = true }
+
+    internal fun isDownloadNetworkAllowed(): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        if (!hasInternet) return false
+        return if (Settings.shared.downloadNetworkMode == Settings.DOWNLOAD_NETWORK_WIFI_ONLY) {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        } else {
+            true
+        }
+    }
+
+    private fun registerWifiAutoResume() {
+        if (!wifiCallbackRegistered.compareAndSet(false, true)) return
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm == null) {
+            wifiCallbackRegistered.set(false)
+            return
+        }
+        try {
+            val request =
+                NetworkRequest
+                    .Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+            cm.registerNetworkCallback(
+                request,
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        if (isDownloadNetworkAllowed()) {
+                            try {
+                                cm.unregisterNetworkCallback(this)
+                            } catch (_: Exception) {
+                            } finally {
+                                wifiCallbackRegistered.set(false)
+                            }
+                            workerScope.launch {
+                                if (hasRunnableDownloads()) {
+                                    DownloadService.start(context)
+                                }
+                            }
+                        }
+                    }
+
+                    override fun onCapabilitiesChanged(
+                        network: Network,
+                        networkCapabilities: NetworkCapabilities,
+                    ) {
+                        if (isDownloadNetworkAllowed()) {
+                            onAvailable(network)
+                        }
+                    }
+                },
+            )
+        } catch (e: Exception) {
+            wifiCallbackRegistered.set(false)
+            Timber.tag(TAG).w(e, "Failed to register Wi-Fi auto-resume callback")
+        }
+    }
 
     private val requestState = MutableStateFlow<List<DownloadRequest>>(emptyList())
     internal val requests = requestState.asStateFlow()
@@ -266,6 +334,11 @@ class SongDownloadManager(
     ): Boolean =
         withContext(Dispatchers.IO) {
             queueRestored.await()
+            if (!isDownloadNetworkAllowed()) {
+                Timber.tag(TAG).i("Download deferred: waiting for Wi-Fi network (mode=%s)", Settings.shared.downloadNetworkMode)
+                registerWifiAutoResume()
+                return@withContext false
+            }
             val (request, task, previousTask) =
                 synchronized(queueLock) {
                     val next =

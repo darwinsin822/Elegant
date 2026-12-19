@@ -59,6 +59,7 @@ import coil3.annotation.ExperimentalCoilApi
 import coil3.imageLoader
 import com.metrolist.android.R
 import com.metrolist.android.playback.AudioCacheManager
+import com.metrolist.android.playback.DownloadService
 import com.metrolist.android.playback.SongDownloadManager
 import com.metrolist.android.ui.player.CanvasCache
 import com.metrolist.shared.api.artwork.AnimatedArtworkService
@@ -771,6 +772,43 @@ fun StorageSettingsScreen(
 
                                         else -> {
                                             selectDownloadLocation(location)
+                                        }
+                                    }
+                                },
+                            ),
+                        isFirst = false,
+                        isLast = false,
+                    )
+                    var downloadNetworkMode by remember { mutableStateOf(Settings.shared.downloadNetworkMode) }
+                    SettingsSubScreenItemRow(
+                        item =
+                            listChooserSettingsItem(
+                                title = "Red para descargas",
+                                description =
+                                    if (downloadNetworkMode == Settings.DOWNLOAD_NETWORK_WIFI_ONLY) {
+                                        "Solo Wi-Fi (Recomendado) · Pausa descargas en datos móviles para evitar consumo"
+                                    } else {
+                                        "Wi-Fi prioritario y datos móviles · Descarga en cualquier red disponible"
+                                    },
+                                options =
+                                    listOf(
+                                        Settings.DOWNLOAD_NETWORK_WIFI_ONLY,
+                                        Settings.DOWNLOAD_NETWORK_WIFI_AND_DATA,
+                                    ),
+                                selectedOption = downloadNetworkMode,
+                                optionToString = { mode ->
+                                    if (mode == Settings.DOWNLOAD_NETWORK_WIFI_ONLY) {
+                                        "Solo Wi-Fi (Recomendado)"
+                                    } else {
+                                        "Wi-Fi y datos móviles"
+                                    }
+                                },
+                                onOptionSelected = { mode ->
+                                    Settings.shared.downloadNetworkMode = mode
+                                    downloadNetworkMode = mode
+                                    coroutineScope.launch {
+                                        if (songDownloadManager.isDownloadNetworkAllowed() && songDownloadManager.hasRunnableDownloads()) {
+                                            DownloadService.start(context)
                                         }
                                     }
                                 },

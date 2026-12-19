@@ -593,6 +593,7 @@ class Settings(
     var maxImageCacheSize by preference(512)
     var audioCacheLocation by preference("INTERNAL")
     var downloadLocation by preference("INTERNAL")
+    var downloadNetworkMode by preference(DOWNLOAD_NETWORK_WIFI_ONLY)
     var customDownloadPath by preference("")
     var autoDownloadOnLike by preference(false)
     var autoDownloadSavedCollections by preference(false)
@@ -1337,6 +1338,9 @@ class Settings(
         darkTheme && (themeMode == ThemeMode.PURE_BLACK || (themeMode == ThemeMode.AUTO && autoPureBlack))
 
     companion object {
+        const val DOWNLOAD_NETWORK_WIFI_ONLY = "WIFI_ONLY"
+        const val DOWNLOAD_NETWORK_WIFI_AND_DATA = "WIFI_AND_DATA"
+
         private val backupCredentialKeys =
             secureSettingsKeys -
                 setOf(

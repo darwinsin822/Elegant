@@ -122,7 +122,7 @@ class DownloadService : Service() {
                         }
                     )
                     manager.flushQueue()
-                    if (!manager.hasRunnableDownloads()) {
+                    if (!manager.hasRunnableDownloads() || !manager.isDownloadNetworkAllowed()) {
                         if (stopSelfResult(completedStartId)) {
                             ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                         }
