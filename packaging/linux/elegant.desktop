@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Elegant
+GenericName=Audiophile Music Player
+Comment=Reproductor musical audiófilo en Negro Obsidiana & Dorado Champán con InnerTubeX y ReChord
+Exec=Elegant %U
+Icon=elegant
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=Music;Audio;YouTube Music;InnerTubeX;ReChord;Vinyl;FLAC;Elegant;
+StartupNotify=true
+StartupWMClass=Elegant
+MimeType=x-scheme-handler/elegant;audio/mpeg;audio/flac;audio/ogg;audio/mp4;audio/wav;
