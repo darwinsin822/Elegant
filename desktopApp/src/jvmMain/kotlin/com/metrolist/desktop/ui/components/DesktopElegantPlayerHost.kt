@@ -23,6 +23,7 @@ import com.metrolist.desktop.storage.DownloadManager
 import com.metrolist.desktop.storage.DownloadState
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.previewThumbnailUrl
+import com.metrolist.shared.ui.player.rechord.ABLoopState
 import com.metrolist.shared.ui.player.rechord.ElegantNowPlayingScreen
 import com.metrolist.shared.ui.player.rechord.LookAheadTrackStatus
 import com.metrolist.shared.ui.player.rechord.MetroChordPlayerSkin
@@ -74,13 +75,19 @@ fun DesktopElegantPlayerHost(
     val downloadStates by DownloadManager.downloadStates.collectAsState()
     val currentDownloadState = currentTrack?.id?.let { downloadStates[it] }
     val isDownloaded = currentDownloadState == DownloadState.DOWNLOADED
-    val isDownloading = currentDownloadState == DownloadState.DOWNLOADING
+    val isDownloading = currentDownloadState == DownloadState.DOWNLOADING || currentDownloadState == DownloadState.QUEUED
 
     var livePositionMs by remember(currentTrack?.id) {
         mutableLongStateOf(PlayerState.player.currentPlaybackPositionMs().coerceAtLeast(0L))
     }
 
     var studioState by remember { mutableStateOf(ReChordStudioState()) }
+    // Clear any stale A-B loop when switching tracks while preserving EQ/Vinyl/DAC preferences
+    LaunchedEffect(currentTrack?.id) {
+        if (studioState.abLoop.pointA != null || studioState.abLoop.pointB != null) {
+            studioState = studioState.copy(abLoop = ABLoopState())
+        }
+    }
     val latestStudioState by rememberUpdatedState(studioState)
     val latestDurationMs by rememberUpdatedState(
         PlayerState.player.duration.value
@@ -171,7 +178,7 @@ fun DesktopElegantPlayerHost(
         when {
             isLive -> "Radio en vivo · Elegant Audio Engine"
             durationMs > 0L && remainingSec in 1..20 -> "Automix · crossfading in $remainingSec s"
-            isPlaying -> "Automix · analysing both tracks..."
+            isPlaying && durationMs > 0L -> "Automix · analysing both tracks..."
             else -> null
         }
 
@@ -223,7 +230,7 @@ fun DesktopElegantPlayerHost(
         isDownloading = isDownloading,
         onDownloadClick =
             currentTrack
-                ?.takeIf { !isLive }
+                ?.takeIf { !isLive && !it.isLocal && !it.isUnavailable && !isDownloaded && !isDownloading }
                 ?.let { track ->
                     { DownloadManager.download(track) }
                 },

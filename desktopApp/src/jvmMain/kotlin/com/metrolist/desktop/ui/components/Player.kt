@@ -1110,11 +1110,14 @@ fun StandardBottomPlayer(
                             val downloadStates by DownloadManager.downloadStates.collectAsState()
                             val dlState = downloadStates[barTrack.id]
                             val isTrackDownloaded = dlState == DownloadState.DOWNLOADED
-                            val isTrackDownloading = dlState == DownloadState.DOWNLOADING
+                            val isTrackDownloading = dlState == DownloadState.DOWNLOADING || dlState == DownloadState.QUEUED
+                            val isTrackFailed = dlState == DownloadState.FAILED
+                            val canDownload = !PlayerState.isLiveStream && !barTrack.isLocal && !barTrack.isUnavailable
 
-                            if (!PlayerState.isLiveStream) {
+                            if (canDownload) {
                                 IconButton(
                                     onClick = { DownloadManager.download(barTrack) },
+                                    enabled = !isTrackDownloaded && !isTrackDownloading,
                                     modifier = Modifier.size(36.dp),
                                     shapes = IconButtonDefaults.shapes(),
                                 ) {
@@ -1129,17 +1132,20 @@ fun StandardBottomPlayer(
                                             when {
                                                 isTrackDownloaded -> "Descargada"
                                                 isTrackDownloading -> "Descargando…"
+                                                isTrackFailed -> "Error al descargar · Reintentar"
                                                 else -> "Descargar canción"
                                             },
                                         tint =
-                                            if (isTrackDownloaded) {
-                                                Color(0xFF69F0AE)
-                                            } else {
-                                                Color(0xFFE8C882)
+                                            when {
+                                                isTrackDownloaded -> Color(0xFF69F0AE)
+                                                isTrackFailed -> Color(0xFFFF6B6B)
+                                                isTrackDownloading -> Color(0xFFE8C882).copy(alpha = 0.45f)
+                                                else -> Color(0xFFE8C882)
                                             },
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
+                                Spacer(Modifier.width(4.dp))
                             }
 
                             IconButton(
