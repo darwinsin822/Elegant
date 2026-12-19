@@ -99,6 +99,9 @@ import com.metrolist.shared.ui.components.LiquidBackground
 import com.metrolist.shared.ui.components.lyrics.LyricsContrastScrim
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.player.PlayerGradientBackground
+import com.metrolist.shared.ui.player.rechord.ElegantSkinPickerDialog
+import com.metrolist.shared.ui.player.rechord.MetroChordPlayerSkin
+import com.metrolist.shared.ui.player.rechord.VinylDiscFinish
 import com.metrolist.shared.ui.theme.getGradientColors
 import com.metrolist.shared.ui.utils.ArtworkBlurStyle
 import com.metrolist.shared.utils.OsUtil
@@ -116,6 +119,9 @@ fun FullscreenPlayerView(
     val playerBackgroundStyle = Settings.shared.playerBackgroundStyle
     val currentTrack = PlayerState.currentTrack
     val isPlaying = PlayerState.isPlaying
+    var activeSkin by remember { mutableStateOf(MetroChordPlayerSkin.VINYL) }
+    var activeVinylFinish by remember { mutableStateOf(VinylDiscFinish.GOLD) }
+    var showSkinPicker by remember { mutableStateOf(false) }
     val fullscreenFocusRequester = remember { FocusRequester() }
     LaunchedEffect(PlayerState.isExpanded) {
         if (PlayerState.isExpanded) fullscreenFocusRequester.requestFocus()
@@ -246,14 +252,50 @@ fun FullscreenPlayerView(
                 val isWide = maxWidth >= 760.dp
 
                 val content = @Composable {
-                    FullscreenContentLayout(
-                        currentTrack = currentTrack,
-                        isPlaying = isPlaying,
-                        availableHeight = maxHeight,
-                        isWide = isWide,
-                        toggleWindowFullscreen = toggleFullscreen,
-                        closeExpandedPlayer = ::closeExpandedPlayer,
-                    )
+                    if (activeSkin == MetroChordPlayerSkin.DEFAULT) {
+                        FullscreenContentLayout(
+                            currentTrack = currentTrack,
+                            isPlaying = isPlaying,
+                            availableHeight = maxHeight,
+                            isWide = isWide,
+                            toggleWindowFullscreen = toggleFullscreen,
+                            closeExpandedPlayer = ::closeExpandedPlayer,
+                        )
+                    } else {
+                        DesktopElegantPlayerHost(
+                            skin = activeSkin,
+                            vinylFinish = activeVinylFinish,
+                            currentTrack = currentTrack,
+                            seedColor = seedColor,
+                            onSwitchSkin = { showSkinPicker = true },
+                            onMoreClick = { showSkinPicker = true },
+                            onLyricsClick = { UiState.showLyricsDrawer = !UiState.showLyricsDrawer },
+                            onOutputClick = { UiState.showPersistentPlayerDrawer = true },
+                            onQueueClick = { UiState.showPersistentPlayerDrawer = !UiState.showPersistentPlayerDrawer },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+
+                val skinButton = @Composable {
+                    if (activeSkin == MetroChordPlayerSkin.DEFAULT) {
+                        IconButton(
+                            onClick = { showSkinPicker = true },
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 24.dp, end = if (PlayerState.isFullscreen && isWide) 80.dp else 24.dp)
+                                    .size(48.dp),
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(
+                                imageVector = MetrolistIcons.Default.Album,
+                                contentDescription = "ReChord Skin",
+                                tint = Color(0xFFE8C882),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
                 }
 
                 val closeButton = @Composable {
@@ -301,6 +343,7 @@ fun FullscreenPlayerView(
                 }
 
                 content()
+                skinButton()
                 if (!OsUtil.isWindows) {
                     if (PlayerState.isFullscreen) {
                         closeButton()
@@ -356,6 +399,16 @@ fun FullscreenPlayerView(
                 stringResource(Res.string.playback_reconnecting),
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.align(Alignment.TopCenter).padding(8.dp),
+            )
+        }
+        if (showSkinPicker) {
+            ElegantSkinPickerDialog(
+                currentSkin = activeSkin,
+                currentFinish = activeVinylFinish,
+                accentColor = if (seedColor != Color.Unspecified) seedColor else Color(0xFFE8C882),
+                onSelectSkin = { activeSkin = it },
+                onSelectFinish = { activeVinylFinish = it },
+                onDismiss = { showSkinPicker = false },
             )
         }
     }
