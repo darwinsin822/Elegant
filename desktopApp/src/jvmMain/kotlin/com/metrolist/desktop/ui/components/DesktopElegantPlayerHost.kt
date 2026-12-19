@@ -156,7 +156,7 @@ fun DesktopElegantPlayerHost(
 
     val artistLine =
         remember(currentTrack?.artists) {
-            currentTrack?.artists?.joinToString(", ") { it.displayName }.orEmpty()
+            currentTrack?.artists?.joinToString(", ") { it.name }.orEmpty()
         }
 
     val remainingSec = ((durationMs - livePositionMs).coerceAtLeast(0L) / 1000L).toInt()
@@ -174,7 +174,7 @@ fun DesktopElegantPlayerHost(
         seedColor = if (seedColor != Color.Unspecified) seedColor else Color(0xFFE8C882),
         title = currentTrack?.title.orEmpty(),
         artist = artistLine,
-        artworkUrl = currentTrack?.previewThumbnailUrl(),
+        artworkUrl = currentTrack?.previewThumbnailUrl,
         isPlaying = isPlaying,
         isLiked = isLiked,
         progress = progress,
