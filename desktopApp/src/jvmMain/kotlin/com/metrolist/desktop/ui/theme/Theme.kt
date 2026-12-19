@@ -85,13 +85,13 @@ fun MetrolistTheme(
 ) {
     val isDark = Settings.shared.getCurrentThemeIsDark()
     val brandTheme = Settings.shared.brandTheme
-    val matugen = MatugenColors.palette
 
     SharedMetrolistTheme(
-        seedColor = seedColor,
+        seedColor = if (brandTheme == BrandTheme.METRO) Color(0xFFE8C882) else seedColor,
         darkTheme = isDark,
         pureBlack = pureBlack,
-        colorScheme = if (brandTheme == BrandTheme.METRO) matugen?.let { if (isDark) it.dark else it.light } else null,
+        // Preserve Elegant Obsidian Black & Champagne Gold palette instead of letting Matugen override it with cyan
+        colorScheme = null,
         brandTheme = brandTheme,
     ) {
         MaterialExpressiveTheme(

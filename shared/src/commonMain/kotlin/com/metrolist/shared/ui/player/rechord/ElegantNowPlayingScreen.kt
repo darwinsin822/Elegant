@@ -92,6 +92,9 @@ fun ElegantNowPlayingScreen(
     onLyricsClick: () -> Unit,
     onOutputClick: () -> Unit,
     onQueueClick: () -> Unit,
+    isDownloaded: Boolean = false,
+    isDownloading: Boolean = false,
+    onDownloadClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = remember(seedColor) { ReChordPalette.fromSeed(seedColor) }
@@ -264,6 +267,18 @@ fun ElegantNowPlayingScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         BottomActionIcon(MetrolistIcons.Outlined.Lyrics, "Letras", accent, onLyricsClick)
+                        if (onDownloadClick != null) {
+                            BottomActionIcon(
+                                icon = if (isDownloaded) MetrolistIcons.Default.Check else MetrolistIcons.Outlined.Download,
+                                contentDescription = when {
+                                    isDownloaded -> "Descargada"
+                                    isDownloading -> "Descargando…"
+                                    else -> "Descargar canción"
+                                },
+                                tint = if (isDownloaded) Color(0xFF69F0AE) else accent,
+                                onClick = onDownloadClick,
+                            )
+                        }
                         Slider(
                             value = volume.coerceIn(0f, 1f),
                             onValueChange = onVolumeChange,
@@ -599,11 +614,11 @@ fun ElegantNowPlayingScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // ── Bottom 3-Icon Bar (Lyrics / Output / Queue) ──────────────
+                // ── Bottom Action Bar (Lyrics / Download / Output / Queue) ───
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 36.dp),
+                        .padding(horizontal = 32.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -613,6 +628,18 @@ fun ElegantNowPlayingScreen(
                         tint = accent,
                         onClick = onLyricsClick,
                     )
+                    if (onDownloadClick != null) {
+                        BottomActionIcon(
+                            icon = if (isDownloaded) MetrolistIcons.Default.Check else MetrolistIcons.Outlined.Download,
+                            contentDescription = when {
+                                isDownloaded -> "Descargada"
+                                isDownloading -> "Descargando…"
+                                else -> "Descargar canción"
+                            },
+                            tint = if (isDownloaded) Color(0xFF69F0AE) else accent,
+                            onClick = onDownloadClick,
+                        )
+                    }
                     BottomActionIcon(
                         icon = if (pipelineInfo.outputDeviceLabel.contains("headphone", ignoreCase = true) ||
                             pipelineInfo.outputDeviceLabel.contains("auricular", ignoreCase = true)

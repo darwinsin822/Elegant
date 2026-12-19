@@ -107,6 +107,8 @@ import com.metrolist.desktop.state.content.PlaylistAlbumState
 import com.metrolist.desktop.state.playback.ListenTogetherState
 import com.metrolist.desktop.state.playback.LyricsState
 import com.metrolist.desktop.state.playback.PlayerState
+import com.metrolist.desktop.storage.DownloadManager
+import com.metrolist.desktop.storage.DownloadState
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.cancel
@@ -1103,6 +1105,58 @@ fun StandardBottomPlayer(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.End,
                     ) {
+                        val barTrack = PlayerState.currentTrack
+                        if (barTrack != null) {
+                            val downloadStates by DownloadManager.downloadStates.collectAsState()
+                            val dlState = downloadStates[barTrack.id]
+                            val isTrackDownloaded = dlState == DownloadState.DOWNLOADED
+                            val isTrackDownloading = dlState == DownloadState.DOWNLOADING
+
+                            if (!PlayerState.isLiveStream) {
+                                IconButton(
+                                    onClick = { DownloadManager.download(barTrack) },
+                                    modifier = Modifier.size(36.dp),
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(
+                                        imageVector =
+                                            if (isTrackDownloaded) {
+                                                MetrolistIcons.Default.Check
+                                            } else {
+                                                MetrolistIcons.Outlined.Download
+                                            },
+                                        contentDescription =
+                                            when {
+                                                isTrackDownloaded -> "Descargada"
+                                                isTrackDownloading -> "Descargando…"
+                                                else -> "Descargar canción"
+                                            },
+                                        tint =
+                                            if (isTrackDownloaded) {
+                                                Color(0xFF69F0AE)
+                                            } else {
+                                                Color(0xFFE8C882)
+                                            },
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = { PlayerState.enterExpanded() },
+                                modifier = Modifier.size(36.dp),
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = MetrolistIcons.Default.Album,
+                                    contentDescription = "Abrir ReChord Vinyl & Audio Studio",
+                                    tint = Color(0xFFE8C882),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                        }
+
                         PlayerConnectedButtonGroup(
                             onQueueClick = UiState::togglePersistentPlayerDrawer,
                             onLyricsClick = {

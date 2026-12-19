@@ -7,6 +7,7 @@ package com.metrolist.desktop.ui.components
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import com.metrolist.desktop.state.app.UiState
 import com.metrolist.desktop.state.playback.LyricsState
 import com.metrolist.desktop.state.playback.PlayerState
+import com.metrolist.desktop.storage.DownloadManager
+import com.metrolist.desktop.storage.DownloadState
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.previewThumbnailUrl
 import com.metrolist.shared.ui.player.rechord.ElegantNowPlayingScreen
@@ -68,6 +71,10 @@ fun DesktopElegantPlayerHost(
     val isPlaying = PlayerState.isPlaying
     val isLive = PlayerState.isLiveStream
     val isLiked = currentTrack?.let { PlayerState.isLiked(it.id) } ?: false
+    val downloadStates by DownloadManager.downloadStates.collectAsState()
+    val currentDownloadState = currentTrack?.id?.let { downloadStates[it] }
+    val isDownloaded = currentDownloadState == DownloadState.DOWNLOADED
+    val isDownloading = currentDownloadState == DownloadState.DOWNLOADING
 
     var livePositionMs by remember(currentTrack?.id) {
         mutableLongStateOf(PlayerState.player.currentPlaybackPositionMs().coerceAtLeast(0L))
@@ -212,6 +219,14 @@ fun DesktopElegantPlayerHost(
         onLyricsClick = onLyricsClick,
         onOutputClick = onOutputClick,
         onQueueClick = onQueueClick,
+        isDownloaded = isDownloaded,
+        isDownloading = isDownloading,
+        onDownloadClick =
+            currentTrack
+                ?.takeIf { !isLive }
+                ?.let { track ->
+                    { DownloadManager.download(track) }
+                },
         modifier = modifier,
     )
 }
