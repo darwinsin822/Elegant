@@ -4,8 +4,8 @@
   <p><strong>Reproductor musical audiófilo para Android en Negro Obsidiana &amp; Dorado Champán con estética Vinyl/Poster, Audio Pipeline en vivo y ReChord Audio Studio.</strong></p>
 
   <p>
-    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.4/Elegant-v14.0.4.apk">
-      <img src="https://img.shields.io/badge/Descargar%20APK-v14.0.4%20(30.3%20MB)-E8C882?style=for-the-badge&logo=android&logoColor=090A0D&labelColor=090A0D" alt="Descargar Elegant v14.0.4 APK" />
+    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk">
+      <img src="https://img.shields.io/badge/Descargar%20APK-v14.0.5%20(30.3%20MB)-E8C882?style=for-the-badge&logo=android&logoColor=090A0D&labelColor=090A0D" alt="Descargar Elegant v14.0.5 APK" />
     </a>
     <a href="https://github.com/darwinsin822/Elegant/releases/latest">
       <img src="https://img.shields.io/github/v/release/darwinsin822/Elegant?style=for-the-badge&color=E8C882&labelColor=090A0D" alt="Último Release" />
@@ -16,7 +16,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.4/Elegant-v14.0.4.apk"><strong>⬇ Descarga directa · Elegant v14.0.4 APK (Android 7.0+ · ARM64 / ARMv7)</strong></a>
+    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk"><strong>⬇ Descarga directa · Elegant v14.0.5 APK (Android 7.0+ · ARM64 / ARMv7)</strong></a>
   </p>
 </div>
 
@@ -57,10 +57,10 @@
 
 ## Descarga
 
-- **[Descargar Elegant v14.0.4 APK](https://github.com/darwinsin822/Elegant/releases/download/v14.0.4/Elegant-v14.0.4.apk)** (`30.3 MB` · `Android 7.0+` · `ARM64 / ARMv7`)
+- **[Descargar Elegant v14.0.5 APK](https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk)** (`30.3 MB` · `Android 7.0+` · `ARM64 / ARMv7`)
 - **Página de Releases:** [github.com/darwinsin822/Elegant/releases/latest](https://github.com/darwinsin822/Elegant/releases/latest)
-- **Paquete:** `com.elegant.music` (`versionCode 158`)
-- **SHA-256:** `caf5a5217329a97de43181ebfed88e69d242ab88e53c86182d1035f15f212f72`
+- **Paquete:** `com.elegant.music` (`versionCode 159`)
+- **SHA-256:** `bf3136652adf8befc4a790cff5905c58c3049dfdf36bd2a7b91617aac5613403`
 
 ---
 
@@ -81,7 +81,7 @@
   10. **Bucle A-B interactivo** con marcadores en la barra de progreso y **temporizador de sesión (Fade-Out)**.
 - **Audio Pipeline & Fidelity Score:** visualización en vivo de la ruta de señal (`TRACK INFO` → `DECODER` → `RESAMPLER` → `OUTPUT`).
 - **Optimizado para Android real:** binarios ARM64/ARMv7 únicamente, R8, WebP adaptativos (`-17.4%` de peso frente al build inicial).
-- **Streaming, descargas offline, radio en vivo y música local** en una sola app sin anuncios.
+- **Streaming, descargas offline, radio en vivo y música local** en una sola app sin anuncios, con selector de tono del vinilo (Negro Mate o Color de Carátula), editor manual de letras estilo Musicolet y gestión avanzada de carpetas locales con submenú (`⋮`).
 
 ---
 

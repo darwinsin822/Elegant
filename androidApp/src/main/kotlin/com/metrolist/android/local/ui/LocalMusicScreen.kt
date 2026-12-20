@@ -185,9 +185,13 @@ fun LocalMusicScreen(
     val includedFolders by viewModel.includedFolders.collectAsState()
     val excludedFolders by viewModel.excludedFolders.collectAsState()
     val discoveredFolders by viewModel.discoveredFolders.collectAsState()
+    val folderAliases by viewModel.folderAliases.collectAsState()
+    val pinnedFolders by viewModel.pinnedFolders.collectAsState()
 
     var showFolderManagerDialog by remember { mutableStateOf(false) }
     var folderPendingExclusion by remember { mutableStateOf<LocalFolder?>(null) }
+    var folderPendingRename by remember { mutableStateOf<LocalFolder?>(null) }
+    var folderShowingPath by remember { mutableStateOf<LocalFolder?>(null) }
 
     val currentSong by playerConnection?.currentSong?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(null) }
@@ -488,6 +492,8 @@ fun LocalMusicScreen(
                             filteredArtists = filteredArtists,
                             filteredAlbums = filteredAlbums,
                             filteredTracks = filteredTracks,
+                            folderAliases = folderAliases,
+                            pinnedFolders = pinnedFolders,
                             nowPlayingId = nowPlayingId,
                             isPlaying = isPlaying,
                             bottomFabPadding = (bottomPadding - miniPlayerInset).coerceAtLeast(0.dp),
@@ -498,18 +504,21 @@ fun LocalMusicScreen(
                                 playerConnection?.playQueue(
                                     songs = ordered.map { it.toSongItem() },
                                     startIndex = 0,
-                                    queueTitle = fld.name,
+                                    queueTitle = folderAliases[fld.path] ?: fld.name,
                                     finite = true,
                                 )
                             },
                             onShuffleFolder = { fld ->
                                 playerConnection?.shuffleQueue(
                                     songs = fld.tracks.map { it.toSongItem() },
-                                    queueTitle = fld.name,
+                                    queueTitle = folderAliases[fld.path] ?: fld.name,
                                     finite = true,
                                 )
                             },
                             onExcludeFolder = { fld -> folderPendingExclusion = fld },
+                            onRenameFolder = { fld -> folderPendingRename = fld },
+                            onTogglePinFolder = { fld -> viewModel.togglePinFolder(fld.path) },
+                            onShowFolderPath = { fld -> folderShowingPath = fld },
                             onArtistClick = { viewModel.selectArtist(it) },
                             onPlayArtist = { art ->
                                 playerConnection?.playQueue(
@@ -569,6 +578,91 @@ fun LocalMusicScreen(
         )
     }
 
+    folderPendingRename?.let { target ->
+        var aliasDraft by remember(target.path) { mutableStateOf(folderAliases[target.path] ?: target.name) }
+        AlertDialog(
+            onDismissRequest = { folderPendingRename = null },
+            title = { Text("Editar nombre de carpeta") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Original: ${target.name}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = aliasDraft,
+                        onValueChange = { aliasDraft = it },
+                        singleLine = true,
+                        label = { Text("Nombre visible en Elegant") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val cleaned = aliasDraft.trim()
+                        viewModel.renameFolderAlias(
+                            target.path,
+                            if (cleaned == target.name) "" else cleaned,
+                        )
+                        folderPendingRename = null
+                    },
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (folderAliases.containsKey(target.path)) {
+                        TextButton(
+                            onClick = {
+                                viewModel.renameFolderAlias(target.path, "")
+                                folderPendingRename = null
+                            },
+                        ) {
+                            Text("Restaurar")
+                        }
+                    }
+                    TextButton(onClick = { folderPendingRename = null }) {
+                        Text("Cancelar")
+                    }
+                }
+            },
+        )
+    }
+
+    folderShowingPath?.let { target ->
+        AlertDialog(
+            onDismissRequest = { folderShowingPath = null },
+            title = { Text(folderAliases[target.path] ?: target.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Ruta completa:",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = target.path,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = "${target.trackCount} pistas detectadas",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { folderShowingPath = null }) {
+                    Text("Cerrar")
+                }
+            },
+        )
+    }
+
     if (showFolderManagerDialog) {
         LocalFolderManagerDialog(
             discoveredFolders = (discoveredFolders + scanResult.folders.map { it.path }).toSortedSet(),
@@ -596,6 +690,8 @@ private fun MainTabsContent(
     filteredArtists: List<LocalArtist>,
     filteredAlbums: List<LocalAlbum>,
     filteredTracks: List<LocalAudioTrack>,
+    folderAliases: Map<String, String>,
+    pinnedFolders: Set<String>,
     nowPlayingId: String?,
     isPlaying: Boolean,
     bottomFabPadding: Dp,
@@ -604,6 +700,9 @@ private fun MainTabsContent(
     onPlayFolder: (LocalFolder) -> Unit,
     onShuffleFolder: (LocalFolder) -> Unit,
     onExcludeFolder: (LocalFolder) -> Unit,
+    onRenameFolder: (LocalFolder) -> Unit,
+    onTogglePinFolder: (LocalFolder) -> Unit,
+    onShowFolderPath: (LocalFolder) -> Unit,
     onArtistClick: (LocalArtist) -> Unit,
     onPlayArtist: (LocalArtist) -> Unit,
     onAlbumClick: (LocalAlbum) -> Unit,
@@ -658,10 +757,15 @@ private fun MainTabsContent(
             LocalMusicTab.FOLDERS -> {
                 FoldersTabContent(
                     folders = filteredFolders,
+                    folderAliases = folderAliases,
+                    pinnedFolders = pinnedFolders,
                     onFolderClick = onFolderClick,
                     onPlayFolder = onPlayFolder,
                     onShuffleFolder = onShuffleFolder,
                     onExcludeFolder = onExcludeFolder,
+                    onRenameFolder = onRenameFolder,
+                    onTogglePinFolder = onTogglePinFolder,
+                    onShowFolderPath = onShowFolderPath,
                 )
             }
 
@@ -774,10 +878,15 @@ private fun PlayingBarsIndicator(
 @Composable
 private fun FoldersTabContent(
     folders: List<LocalFolder>,
+    folderAliases: Map<String, String>,
+    pinnedFolders: Set<String>,
     onFolderClick: (LocalFolder) -> Unit,
     onPlayFolder: (LocalFolder) -> Unit,
     onShuffleFolder: (LocalFolder) -> Unit,
     onExcludeFolder: (LocalFolder) -> Unit,
+    onRenameFolder: (LocalFolder) -> Unit,
+    onTogglePinFolder: (LocalFolder) -> Unit,
+    onShowFolderPath: (LocalFolder) -> Unit,
 ) {
     if (folders.isEmpty()) {
         LocalEmptyPlaceholder(
@@ -789,11 +898,15 @@ private fun FoldersTabContent(
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         items(folders, key = { it.path }) { folder ->
-            val accent = remember(folder.name) { accentColorFromString(folder.name) }
+            val displayName = folderAliases[folder.path] ?: folder.name
+            val isPinned = folder.path in pinnedFolders
+            val accent = remember(displayName) { accentColorFromString(displayName) }
+            var menuExpanded by remember { mutableStateOf(false) }
+
             ElevatedCard(
                 colors =
                     CardDefaults.elevatedCardColors(
@@ -808,13 +921,13 @@ private fun FoldersTabContent(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier =
                             Modifier
-                                .size(48.dp)
+                                .size(46.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(accent.copy(alpha = 0.18f)),
                     ) {
@@ -822,55 +935,133 @@ private fun FoldersTabContent(
                             imageVector = MetrolistIcons.Outlined.Folder,
                             contentDescription = null,
                             tint = accent,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (isPinned) {
+                                Icon(
+                                    imageVector = MetrolistIcons.Default.PushPin,
+                                    contentDescription = "Fijada",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                            Text(
+                                text = displayName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        val subtitle = buildString {
+                            append(stringResource(Res.string.local_track_count, folder.trackCount))
+                            if (folderAliases.containsKey(folder.path)) {
+                                append(" · ")
+                                append(folder.name)
+                            }
+                        }
                         Text(
-                            text = folder.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = stringResource(Res.string.local_track_count, folder.trackCount),
+                            text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.secondary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
-                    FilledTonalIconButton(onClick = { onPlayFolder(folder) }) {
-                        Icon(
-                            imageVector = MetrolistIcons.Outlined.PlayArrow,
-                            contentDescription = stringResource(Res.string.local_play_all),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    FilledTonalIconButton(onClick = { onShuffleFolder(folder) }) {
-                        Icon(
-                            imageVector = MetrolistIcons.Outlined.Shuffle,
-                            contentDescription = stringResource(Res.string.local_shuffle),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-
-                    IconButton(onClick = { onExcludeFolder(folder) }) {
-                        Icon(
-                            imageVector = MetrolistIcons.Outlined.Delete,
-                            contentDescription = "Ocultar carpeta",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp),
-                        )
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = MetrolistIcons.Outlined.MoreVert,
+                                contentDescription = "Opciones de carpeta",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Reproducir en orden") },
+                                leadingIcon = {
+                                    Icon(MetrolistIcons.Outlined.PlayArrow, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onPlayFolder(folder)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Reproducción aleatoria") },
+                                leadingIcon = {
+                                    Icon(MetrolistIcons.Outlined.Shuffle, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onShuffleFolder(folder)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Editar nombre") },
+                                leadingIcon = {
+                                    Icon(MetrolistIcons.Outlined.Edit, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onRenameFolder(folder)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isPinned) "Desfijar carpeta" else "Fijar arriba") },
+                                leadingIcon = {
+                                    Icon(MetrolistIcons.Default.PushPin, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onTogglePinFolder(folder)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ver ruta completa") },
+                                leadingIcon = {
+                                    Icon(MetrolistIcons.Outlined.Info, contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onShowFolderPath(folder)
+                                },
+                            )
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "Ocultar carpeta",
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        MetrolistIcons.Outlined.Delete,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onExcludeFolder(folder)
+                                },
+                            )
+                        }
                     }
                 }
             }

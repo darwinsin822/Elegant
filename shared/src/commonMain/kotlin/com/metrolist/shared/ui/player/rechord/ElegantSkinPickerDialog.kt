@@ -8,6 +8,7 @@ package com.metrolist.shared.ui.player.rechord
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -121,7 +123,7 @@ fun ElegantSkinPickerDialog(
                 }
             }
 
-            if (currentSkin == MetroChordPlayerSkin.VINYL) {
+            if (currentSkin == MetroChordPlayerSkin.VINYL || currentSkin == MetroChordPlayerSkin.DEFAULT) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = "ACABADO DEL VINILO",
@@ -132,32 +134,50 @@ fun ElegantSkinPickerDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     VinylDiscFinish.entries.forEach { finish ->
                         val active = finish == currentFinish
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(finish.baseColor)
-                                .border(
-                                    width = if (active) 2.5.dp else 1.dp,
-                                    color = if (active) Color.White else Color.White.copy(alpha = 0.2f),
-                                    shape = CircleShape,
-                                )
-                                .clickable { onSelectFinish(finish) },
-                            contentAlignment = Alignment.Center,
+                        val (previewBase, _, _) = finish.resolveColors(accentColor)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable { onSelectFinish(finish) },
                         ) {
-                            if (active) {
-                                Icon(
-                                    imageVector = MetrolistIcons.Outlined.LibraryAddCheck,
-                                    contentDescription = finish.displayName,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(previewBase)
+                                    .border(
+                                        width = if (active) 2.5.dp else 1.dp,
+                                        color = if (active) accentColor else Color.White.copy(alpha = 0.2f),
+                                        shape = CircleShape,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (active) {
+                                    Icon(
+                                        imageVector = MetrolistIcons.Outlined.LibraryAddCheck,
+                                        contentDescription = finish.displayName,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = when (finish) {
+                                    VinylDiscFinish.MATTE_BLACK -> "Mate"
+                                    VinylDiscFinish.DYNAMIC_COVER -> "Carátula"
+                                    else -> finish.displayName.substringBefore(" ")
+                                },
+                                color = if (active) accentColor else Color.White.copy(alpha = 0.62f),
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }

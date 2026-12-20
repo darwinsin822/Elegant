@@ -62,7 +62,9 @@ import com.metrolist.shared.listentogether.network.isAllowedListenTogetherServer
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTube
+import com.metrolist.shared.state.GlobalYouTubeRepository
 import com.metrolist.shared.state.SongLikeState
+import okhttp3.Request
 import com.metrolist.shared.state.SongMetadataState
 import com.metrolist.shared.state.coreModule
 import com.metrolist.shared.utils.isCrashReportingAvailable
@@ -363,6 +365,21 @@ class App :
     private fun startDatabaseDependentServices() {
         get<CoroutineScope>().launch(Dispatchers.IO) {
             SongLikeState.recoverDatabaseLikes(get<MusicDatabase>())
+        }
+        // Pre-warm YT Music PoToken / StreamResolver & DNS+TLS pool so the very first playback starts immediately.
+        get<CoroutineScope>().launch(Dispatchers.IO) {
+            try {
+                GlobalYouTubeRepository.streamResolver?.prewarm()
+            } catch (e: Exception) {
+                Timber.tag(TAG).d(e, "StreamResolver prewarm skipped")
+            }
+            try {
+                com.metrolist.shared.network.sharedOkHttpClient
+                    .newCall(Request.Builder().url("https://music.youtube.com/generate_204").head().build())
+                    .execute()
+                    .close()
+            } catch (_: Exception) {
+            }
         }
         get<CoroutineScope>().launch {
             MusicRecognitionService.status.collect {

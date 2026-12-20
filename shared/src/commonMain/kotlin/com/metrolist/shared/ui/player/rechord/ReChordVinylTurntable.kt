@@ -80,6 +80,7 @@ fun ReChordVinylTurntable(
     isPictureDisc: Boolean,
     finish: VinylDiscFinish,
     modifier: Modifier = Modifier,
+    seedColor: Color = Color(0xFFE8C882),
     studioConfig: VinylStudioConfig = VinylStudioConfig(),
     currentProgress: Float = 0f,
     onScrub: ((Float) -> Unit)? = null,
@@ -247,17 +248,18 @@ fun ReChordVinylTurntable(
                     drawCenterSpindle(outerColor = Color.White.copy(alpha = 0.22f))
                 }
             } else {
-                // Classic metallic/obsidian vinyl disc with rotating grooves
+                val (resolvedBase, resolvedGroove, resolvedHighlight) = finish.resolveColors(seedColor)
+                // Classic metallic/obsidian/matte/dynamic vinyl disc with rotating grooves
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer { rotationZ = rotationDegrees },
                 ) {
-                    drawClassicVinylSurface(finish)
+                    drawClassicVinylSurface(resolvedBase, resolvedGroove, resolvedHighlight)
                 }
                 // Stationary anisotropic specular light sweep across the grooves
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawSpecularSheen(highlightColor = finish.highlightColor.copy(alpha = 0.42f))
+                    drawSpecularSheen(highlightColor = resolvedHighlight.copy(alpha = if (finish == VinylDiscFinish.MATTE_BLACK) 0.16f else 0.42f))
                 }
                 // Rotating center artwork label
                 Box(
@@ -295,17 +297,21 @@ fun ReChordVinylTurntable(
     }
 }
 
-private fun DrawScope.drawClassicVinylSurface(finish: VinylDiscFinish) {
+private fun DrawScope.drawClassicVinylSurface(
+    baseColor: Color,
+    grooveTint: Color,
+    highlightColor: Color,
+) {
     val radius = size.minDimension / 2f
     // Outer metallic rim + vinyl base
     drawCircle(
         brush = Brush.radialGradient(
-            0.0f to finish.grooveTint,
-            0.54f to finish.grooveTint,
-            0.56f to finish.baseColor,
-            0.84f to finish.baseColor.copy(alpha = 0.92f),
-            0.96f to finish.grooveTint.copy(alpha = 0.95f),
-            1.0f to finish.highlightColor.copy(alpha = 0.55f),
+            0.0f to grooveTint,
+            0.54f to grooveTint,
+            0.56f to baseColor,
+            0.84f to baseColor.copy(alpha = 0.92f),
+            0.96f to grooveTint.copy(alpha = 0.95f),
+            1.0f to highlightColor.copy(alpha = 0.55f),
             center = center,
             radius = radius,
         ),
@@ -328,7 +334,7 @@ private fun DrawScope.drawClassicVinylSurface(finish: VinylDiscFinish) {
             } else if (i % 2 == 0) {
                 Color.Black.copy(alpha = 0.24f)
             } else {
-                finish.highlightColor.copy(alpha = 0.14f)
+                highlightColor.copy(alpha = 0.14f)
             },
             radius = r,
             center = center,

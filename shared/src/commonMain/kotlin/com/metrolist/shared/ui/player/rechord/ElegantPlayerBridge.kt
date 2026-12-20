@@ -7,6 +7,7 @@ package com.metrolist.shared.ui.player.rechord
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -217,8 +218,18 @@ fun ElegantPlayerHost(
         }
     }
 
-    val lyricSnapshot = remember(uiState.lyrics, livePositionMs, uiState.lyricsOffsetMs) {
-        resolveActiveLyric(uiState.lyrics, livePositionMs, uiState.lyricsOffsetMs)
+    val manualLyricsRev by ManualLyricsStore.revision.collectAsState()
+    val effectiveLyrics = remember(uiState.lyrics, currentSong?.id, durationMs, manualLyricsRev) {
+        val raw = ManualLyricsStore.getRawLyrics(currentSong?.id)
+        if (!raw.isNullOrBlank()) {
+            ManualLyricsStore.toLyricsEntries(raw, durationMs).first
+        } else {
+            uiState.lyrics
+        }
+    }
+
+    val lyricSnapshot = remember(effectiveLyrics, livePositionMs, uiState.lyricsOffsetMs) {
+        resolveActiveLyric(effectiveLyrics, livePositionMs, uiState.lyricsOffsetMs)
     }
 
     val isLocalFile = currentSong?.id?.startsWith("local:") == true
@@ -247,6 +258,7 @@ fun ElegantPlayerHost(
         skin = skin,
         vinylFinish = vinylFinish,
         seedColor = if (uiState.dominantColor != Color.Unspecified) uiState.dominantColor else Color(0xFFC4A767),
+        songId = currentSong?.id.orEmpty(),
         title = currentSong?.title.orEmpty(),
         artist = artistLine,
         artworkUrl = currentSong?.thumbnail,

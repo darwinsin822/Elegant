@@ -64,6 +64,7 @@ fun ElegantNowPlayingScreen(
     skin: MetroChordPlayerSkin,
     vinylFinish: VinylDiscFinish,
     seedColor: Color,
+    songId: String = "",
     title: String,
     artist: String,
     artworkUrl: Any?,
@@ -105,6 +106,7 @@ fun ElegantNowPlayingScreen(
 
     var showAudioPipeline by remember { mutableStateOf(false) }
     var showAudioStudio by remember { mutableStateOf(false) }
+    var showManualLyricsEditor by remember { mutableStateOf(false) }
 
     val audioPathMode = remember(pipelineInfo, studioState.eq.enabled, studioState.dac.usbDirectPreferred) {
         resolveAudioPathMode(
@@ -160,6 +162,7 @@ fun ElegantNowPlayingScreen(
                             isPlaying = isPlaying,
                             isPictureDisc = skin == MetroChordPlayerSkin.PICTURE_DISC,
                             finish = vinylFinish,
+                            seedColor = seedColor,
                             studioConfig = studioState.vinyl,
                             currentProgress = progress,
                             onScrub = onSeek,
@@ -355,6 +358,7 @@ fun ElegantNowPlayingScreen(
                                         isPlaying = isPlaying,
                                         isPictureDisc = activeSkin == MetroChordPlayerSkin.PICTURE_DISC,
                                         finish = vinylFinish,
+                                        seedColor = seedColor,
                                         studioConfig = studioState.vinyl,
                                         currentProgress = progress,
                                         onScrub = onSeek,
@@ -475,6 +479,45 @@ fun ElegantNowPlayingScreen(
                                     contentDescription = null,
                                     tint = palette.onBackgroundMuted,
                                     modifier = Modifier.size(16.dp),
+                                )
+                                if (songId.isNotBlank()) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Editar",
+                                        color = accent,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(accent.copy(alpha = 0.14f))
+                                            .clickable { showManualLyricsEditor = true }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        } else if (skin != MetroChordPlayerSkin.POSTER && songId.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(accent.copy(alpha = 0.12f))
+                                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                    .clickable { showManualLyricsEditor = true }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = MetrolistIcons.Outlined.Lyrics,
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Sin letras · Añadir manualmente",
+                                    color = accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
                             }
                         }
@@ -694,6 +737,25 @@ fun ElegantNowPlayingScreen(
                 accentColor = accent,
                 onUpdateState = onUpdateStudioState,
                 onDismiss = { showAudioStudio = false },
+            )
+        }
+
+        // ── Musicolet-Style Manual Lyrics Editor Modal ───────────────────────
+        if (showManualLyricsEditor && songId.isNotBlank()) {
+            ReChordManualLyricsDialog(
+                songTitle = title.ifBlank { "Pista actual" },
+                artistName = artist.ifBlank { "Artista desconocido" },
+                initialLyrics = ManualLyricsStore.getRawLyrics(songId).orEmpty(),
+                accentColor = accent,
+                onSave = { rawText ->
+                    ManualLyricsStore.saveRawLyrics(songId, rawText)
+                    showManualLyricsEditor = false
+                },
+                onClear = {
+                    ManualLyricsStore.deleteLyrics(songId)
+                    showManualLyricsEditor = false
+                },
+                onDismiss = { showManualLyricsEditor = false },
             )
         }
     }

@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
+import org.json.JSONObject
 import java.io.File
 
 object LocalMediaScanner {
@@ -45,6 +46,8 @@ object LocalMediaScanner {
     private const val KEY_INCLUDED = "included_folders"
     private const val KEY_EXCLUDED = "excluded_folders"
     private const val KEY_DISCOVERED = "discovered_folders"
+    private const val KEY_ALIASES = "folder_aliases"
+    private const val KEY_PINNED = "pinned_folders"
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -91,6 +94,49 @@ object LocalMediaScanner {
 
     fun restoreAllExcludedFolders(context: Context) {
         setExcludedFolders(context, emptySet())
+    }
+
+    fun getFolderAliases(context: Context): Map<String, String> {
+        val raw = prefs(context).getString(KEY_ALIASES, "").orEmpty()
+        if (raw.isBlank()) return emptyMap()
+        return runCatching {
+            val json = JSONObject(raw)
+            buildMap {
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = json.optString(key).trim()
+                    if (value.isNotEmpty()) put(key, value)
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    fun setFolderAlias(context: Context, folderPath: String, alias: String) {
+        val current = getFolderAliases(context).toMutableMap()
+        val clean = alias.trim()
+        if (clean.isEmpty()) {
+            current.remove(folderPath)
+        } else {
+            current[folderPath] = clean
+        }
+        val json = JSONObject()
+        current.forEach { (k, v) -> json.put(k, v) }
+        prefs(context).edit().putString(KEY_ALIASES, json.toString()).apply()
+    }
+
+    fun getPinnedFolders(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_PINNED, emptySet())?.toSet() ?: emptySet()
+
+    fun togglePinnedFolder(context: Context, folderPath: String): Set<String> {
+        val current = getPinnedFolders(context).toMutableSet()
+        if (folderPath in current) {
+            current.remove(folderPath)
+        } else {
+            current.add(folderPath)
+        }
+        prefs(context).edit().putStringSet(KEY_PINNED, current).apply()
+        return current
     }
 
     private fun isFolderAllowed(folderPath: String, included: Set<String>, excluded: Set<String>): Boolean {

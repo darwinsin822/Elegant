@@ -87,6 +87,30 @@ enum class VinylDiscFinish(
         grooveTint = Color(0xFF3B260F),
         highlightColor = Color(0xFFFFDCA8),
     ),
+    MATTE_BLACK(
+        displayName = "Negro Mate",
+        baseColor = Color(0xFF101114),
+        grooveTint = Color(0xFF060708),
+        highlightColor = Color(0xFF3C3F47),
+    ),
+    DYNAMIC_COVER(
+        displayName = "Color de Carátula",
+        baseColor = Color(0xFF28241C),
+        grooveTint = Color(0xFF0D0C09),
+        highlightColor = Color(0xFFE8C882),
+    ),
+    ;
+
+    fun resolveColors(seedColor: Color): Triple<Color, Color, Color> =
+        if (this == DYNAMIC_COVER && seedColor != Color.Unspecified && seedColor.alpha >= 0.1f) {
+            Triple(
+                lerp(Color(0xFF16161A), seedColor, 0.58f),
+                lerp(Color(0xFF08080A), seedColor, 0.28f),
+                lerp(seedColor, Color(0xFFFFF2D6), 0.48f),
+            )
+        } else {
+            Triple(baseColor, grooveTint, highlightColor)
+        }
 }
 
 /**

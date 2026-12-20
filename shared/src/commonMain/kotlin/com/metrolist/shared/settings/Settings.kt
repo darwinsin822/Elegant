@@ -594,6 +594,7 @@ class Settings(
     var audioCacheLocation by preference("INTERNAL")
     var downloadLocation by preference("INTERNAL")
     var downloadNetworkMode by preference(DOWNLOAD_NETWORK_WIFI_ONLY)
+    var manualLyricsJson by preference("")
     var customDownloadPath by preference("")
     var autoDownloadOnLike by preference(false)
     var autoDownloadSavedCollections by preference(false)

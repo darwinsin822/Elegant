@@ -43,6 +43,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.metrolist.shared.ui.player.rechord.ManualLyricsStore
 import androidx.media3.datasource.ByteArrayDataSource
 import androidx.media3.datasource.DataSource
 import com.metrolist.android.App
@@ -383,10 +384,21 @@ class AndroidPlayerPlatform(
     ) {
         val uiState by viewModel.uiState.collectAsState()
         val currentSong = uiState.currentSong
+        val manualLyricsRev by ManualLyricsStore.revision.collectAsState()
+        val manualRaw = remember(currentSong?.id, manualLyricsRev) {
+            ManualLyricsStore.getRawLyrics(currentSong?.id)
+        }
+        val effectiveLyrics = remember(uiState.lyrics, manualRaw, currentSong?.duration) {
+            if (!manualRaw.isNullOrBlank()) {
+                ManualLyricsStore.toLyricsEntries(manualRaw, currentSong?.duration ?: 0L).first
+            } else {
+                uiState.lyrics
+            }
+        }
         AndroidLyricsMenu(
             songId = currentSong?.id.orEmpty(),
-            lyrics = uiState.lyrics,
-            rawLyrics = uiState.rawLyrics,
+            lyrics = effectiveLyrics,
+            rawLyrics = manualRaw ?: uiState.rawLyrics,
             songTitle = currentSong?.title ?: stringResource(Res.string.unknown),
             artistName = currentSong?.artists?.joinToString(", ") { it.displayName } ?: stringResource(Res.string.unknown),
             searchTitle = uiState.lyricsQueryTitle ?: currentSong?.title.orEmpty(),

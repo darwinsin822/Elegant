@@ -74,6 +74,12 @@ class LocalMusicViewModel(
     private val _discoveredFolders = MutableStateFlow(LocalMediaScanner.getDiscoveredFolders(application))
     val discoveredFolders: StateFlow<Set<String>> = _discoveredFolders.asStateFlow()
 
+    private val _folderAliases = MutableStateFlow(LocalMediaScanner.getFolderAliases(application))
+    val folderAliases: StateFlow<Map<String, String>> = _folderAliases.asStateFlow()
+
+    private val _pinnedFolders = MutableStateFlow(LocalMediaScanner.getPinnedFolders(application))
+    val pinnedFolders: StateFlow<Set<String>> = _pinnedFolders.asStateFlow()
+
     val filteredTracks: StateFlow<List<LocalAudioTrack>> =
         combine(scanResult, searchQuery, sortOrder) { res, query, sort ->
             val list =
@@ -96,15 +102,21 @@ class LocalMusicViewModel(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val filteredFolders: StateFlow<List<LocalFolder>> =
-        combine(scanResult, searchQuery) { res, query ->
-            if (query.isBlank()) {
+        combine(scanResult, searchQuery, folderAliases, pinnedFolders) { res, query, aliases, pinned ->
+            val matching = if (query.isBlank()) {
                 res.folders
             } else {
-                res.folders.filter {
-                    it.name.contains(query, ignoreCase = true) ||
-                        it.tracks.any { t -> t.title.contains(query, ignoreCase = true) }
+                res.folders.filter { folder ->
+                    val alias = aliases[folder.path].orEmpty()
+                    folder.name.contains(query, ignoreCase = true) ||
+                        alias.contains(query, ignoreCase = true) ||
+                        folder.tracks.any { t -> t.title.contains(query, ignoreCase = true) }
                 }
             }
+            matching.sortedWith(
+                compareByDescending<LocalFolder> { it.path in pinned }
+                    .thenBy { (aliases[it.path] ?: it.name).lowercase() }
+            )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val filteredArtists: StateFlow<List<LocalArtist>> =
@@ -145,6 +157,17 @@ class LocalMusicViewModel(
         _includedFolders.value = LocalMediaScanner.getIncludedFolders(application)
         _excludedFolders.value = LocalMediaScanner.getExcludedFolders(application)
         _discoveredFolders.value = LocalMediaScanner.getDiscoveredFolders(application)
+        _folderAliases.value = LocalMediaScanner.getFolderAliases(application)
+        _pinnedFolders.value = LocalMediaScanner.getPinnedFolders(application)
+    }
+
+    fun renameFolderAlias(folderPath: String, alias: String) {
+        LocalMediaScanner.setFolderAlias(application, folderPath, alias)
+        _folderAliases.value = LocalMediaScanner.getFolderAliases(application)
+    }
+
+    fun togglePinFolder(folderPath: String) {
+        _pinnedFolders.value = LocalMediaScanner.togglePinnedFolder(application, folderPath)
     }
 
     fun excludeFolder(folderPath: String) {
