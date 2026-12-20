@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import com.metrolist.shared.model.LyricsEntry
 import com.metrolist.shared.playback.PlayerSession
 import com.metrolist.shared.viewmodels.PlayerViewModel
+import com.metrolist.shared.youtube.playback.PlaybackResource
 import kotlinx.coroutines.delay
 
 /**
@@ -78,83 +79,150 @@ fun formatElegantTime(ms: Long): String {
 }
 
 /**
- * Builds realistic live AudioPipelineInfo from Elegant's current track/radio state.
+ * Builds accurate live AudioPipelineInfo from the track's real [PlaybackResource]
+ * (codec, bitrate, sample rate, itag, lossless state) instead of static defaults.
  */
 fun buildElegantPipelineInfo(
     isLiveRadio: Boolean,
     isLocalFile: Boolean,
     outputDeviceName: String?,
+    playbackResource: PlaybackResource? = null,
     platformLabel: String = "Android",
     decoderPrefix: String = "c2.android",
     outputFallbackLabel: String = "This phone",
-    streamBadge: String = "High-Precision Stream",
-    localBadge: String = "High-Precision Wired",
-    radioBadge: String = "Live Radio Stream",
     resamplerOverride: String? = null,
 ): AudioPipelineInfo {
     val resolvedDevice = outputDeviceName?.takeIf { it.isNotBlank() } ?: outputFallbackLabel
     val handledBy = "Handled by $platformLabel"
-    return when {
-        isLiveRadio -> AudioPipelineInfo(
-            source = "Radio en vivo (Radio-Browser)",
-            format = "AAC / MP3",
-            bitDepth = 16,
-            sampleRateHz = 44_100,
-            bitrateKbps = 128,
-            channelsLabel = "Estéreo",
-            decoderName = "$decoderPrefix.aac.decoder",
-            decoderFormat = "Float32",
-            resamplerStatus = resamplerOverride ?: "Live Stream · $handledBy",
-            outputDeviceLabel = resolvedDevice,
-            outputBadge = radioBadge,
-            fidelityScore = 78,
-            qualityTitle = "Live Broadcast",
-            qualitySubtitle = "Streaming radio · $handledBy",
-            losslessBadgeText = "Radio en vivo · Elegant Audio Engine",
-            isLossless = false,
-            isLiveRadio = true,
-        )
 
-        isLocalFile -> AudioPipelineInfo(
-            source = "Local Storage",
-            format = "FLAC",
-            bitDepth = 24,
-            sampleRateHz = 48_000,
-            bitrateKbps = 1634,
-            channelsLabel = "Estéreo",
-            decoderName = "$decoderPrefix.flac.decoder",
-            decoderFormat = "Float32",
-            resamplerStatus = resamplerOverride ?: "Original rate · $handledBy",
-            outputDeviceLabel = resolvedDevice,
-            outputBadge = localBadge,
-            fidelityScore = 100,
-            qualityTitle = "Original Quality",
-            qualitySubtitle = "Original quality · $handledBy",
-            losslessBadgeText = "Audio sin pérdida de alta resolución",
-            isLossless = true,
-            isLiveRadio = false,
-        )
+    val mime = playbackResource?.mimeType?.lowercase().orEmpty()
+    val codecs = playbackResource?.codecs?.lowercase().orEmpty()
+    val itag = playbackResource?.itag
 
-        else -> AudioPipelineInfo(
-            source = "YouTube Music (InnerTubeX)",
-            format = "OPUS",
-            bitDepth = 24,
-            sampleRateHz = 48_000,
-            bitrateKbps = 256,
-            channelsLabel = "Estéreo",
-            decoderName = "$decoderPrefix.opus.decoder",
-            decoderFormat = "Float32",
-            resamplerStatus = resamplerOverride ?: "48 kHz Native · $handledBy",
-            outputDeviceLabel = resolvedDevice,
-            outputBadge = streamBadge,
-            fidelityScore = 92,
-            qualityTitle = "High Quality",
-            qualitySubtitle = "InnerTubeX high-bitrate stream · $handledBy",
-            losslessBadgeText = "Audio de alta resolución",
-            isLossless = false,
-            isLiveRadio = false,
-        )
+    val rawFormat = when {
+        "flac" in mime || "flac" in codecs -> "FLAC"
+        "alac" in mime || "alac" in codecs -> "ALAC"
+        "opus" in codecs || itag in setOf(249, 250, 251, 774) -> "OPUS"
+        "mp4a.40.5" in codecs || "mp4a.40.29" in codecs -> "HE-AAC"
+        "mp4a.40.2" in codecs || "aac" in mime || "mp4" in mime || itag in setOf(139, 140, 141) -> "AAC-LC"
+        "vorbis" in codecs -> "VORBIS"
+        "mpeg" in mime || "mp3" in mime -> "MP3"
+        isLocalFile -> "FLAC"
+        isLiveRadio -> "AAC / MP3"
+        else -> "OPUS"
     }
+
+    val isLossless = rawFormat == "FLAC" || rawFormat == "ALAC"
+
+    val bitrateKbps = when {
+        playbackResource?.bitrate != null && playbackResource.bitrate > 0 ->
+            (playbackResource.bitrate / 1000).coerceAtLeast(1)
+        itag == 774 || itag == 141 -> 256
+        itag == 251 -> 160
+        itag == 140 -> 128
+        itag == 250 -> 70
+        itag == 249 -> 50
+        itag == 139 -> 48
+        isLocalFile && isLossless -> 1411
+        isLiveRadio -> 128
+        else -> 160
+    }
+
+    val sampleRateHz = when {
+        playbackResource?.sampleRate != null && playbackResource.sampleRate > 0 -> playbackResource.sampleRate
+        rawFormat == "OPUS" -> 48_000
+        rawFormat == "FLAC" || rawFormat == "ALAC" -> 48_000
+        else -> 44_100
+    }
+
+    val bitDepth = when {
+        isLossless && sampleRateHz >= 48_000 -> 24
+        rawFormat == "OPUS" -> 24
+        else -> 16
+    }
+
+    val decoderSuffix = when (rawFormat) {
+        "FLAC" -> "flac"
+        "ALAC" -> "alac"
+        "OPUS" -> "opus"
+        "VORBIS" -> "vorbis"
+        "MP3" -> "mp3"
+        else -> "aac"
+    }
+
+    val fidelityScore = when {
+        isLossless && sampleRateHz >= 48_000 -> 100
+        isLossless -> 96
+        isLiveRadio && bitrateKbps >= 192 -> 78
+        isLiveRadio && bitrateKbps >= 112 -> 70
+        isLiveRadio -> 60
+        rawFormat == "OPUS" && bitrateKbps >= 192 -> 90
+        rawFormat == "OPUS" && bitrateKbps >= 128 -> 82
+        (rawFormat == "AAC-LC" || rawFormat == "HE-AAC") && bitrateKbps >= 192 -> 82
+        rawFormat == "MP3" && bitrateKbps >= 256 -> 78
+        bitrateKbps >= 112 -> 72
+        bitrateKbps >= 64 -> 62
+        else -> 54
+    }
+
+    val qualityTitle = when {
+        isLossless && sampleRateHz >= 48_000 -> "Hi-Res Lossless"
+        isLossless -> "CD Lossless"
+        isLiveRadio -> "Live Broadcast"
+        fidelityScore >= 82 -> "High Quality"
+        fidelityScore >= 70 -> "Standard Quality"
+        else -> "Data Saver"
+    }
+
+    val outputBadge = when {
+        isLossless -> "Lossless Audio"
+        isLiveRadio -> "Live Radio"
+        fidelityScore >= 90 -> "Hi-Res Stream"
+        fidelityScore >= 80 -> "High Quality"
+        fidelityScore >= 70 -> "Standard Stream"
+        else -> "Low Bandwidth"
+    }
+
+    val sourceLabel = when {
+        isLiveRadio -> "Radio en vivo"
+        isLocalFile -> "Local Storage"
+        itag != null -> "YouTube Music · itag $itag"
+        else -> "YouTube Music"
+    }
+
+    val sampleKhz = if (sampleRateHz % 1000 == 0) "${sampleRateHz / 1000} kHz" else "${sampleRateHz / 1000.0} kHz"
+    val qualitySubtitle = when {
+        isLossless -> "Original lossless · $handledBy"
+        isLiveRadio -> "Live broadcast ($bitrateKbps kbps) · $handledBy"
+        else -> "$rawFormat $bitrateKbps kbps · $sampleKhz · $handledBy"
+    }
+
+    val losslessBadgeText = when {
+        isLossless -> "Audio sin pérdida de alta resolución"
+        isLiveRadio -> "Radio en vivo · $bitrateKbps kbps"
+        fidelityScore >= 82 -> "Audio de alta calidad ($rawFormat)"
+        else -> "Audio estándar ($rawFormat · $bitrateKbps kbps)"
+    }
+
+    return AudioPipelineInfo(
+        source = sourceLabel,
+        format = rawFormat,
+        bitDepth = bitDepth,
+        sampleRateHz = sampleRateHz,
+        bitrateKbps = bitrateKbps,
+        channelsLabel = "Estéreo",
+        decoderName = "$decoderPrefix.$decoderSuffix.decoder",
+        decoderFormat = if (rawFormat == "OPUS" || isLossless) "Float32" else "PCM 16-bit",
+        resamplerStatus = resamplerOverride ?: "$sampleKhz · $handledBy",
+        outputDeviceLabel = resolvedDevice,
+        outputBadge = outputBadge,
+        fidelityScore = fidelityScore,
+        qualityTitle = qualityTitle,
+        qualitySubtitle = qualitySubtitle,
+        losslessBadgeText = losslessBadgeText,
+        isLossless = isLossless,
+        isLiveRadio = isLiveRadio,
+    )
 }
 
 /**
@@ -232,12 +300,15 @@ fun ElegantPlayerHost(
         resolveActiveLyric(effectiveLyrics, livePositionMs, uiState.lyricsOffsetMs)
     }
 
+    val playbackResource by playerSession?.currentPlaybackResource?.collectAsState()
+        ?: remember { mutableStateOf<PlaybackResource?>(null) }
     val isLocalFile = currentSong?.id?.startsWith("local:") == true
-    val pipelineInfo = remember(uiState.isResourceLive, isLocalFile, outputDeviceName) {
+    val pipelineInfo = remember(uiState.isResourceLive, isLocalFile, outputDeviceName, playbackResource) {
         buildElegantPipelineInfo(
             isLiveRadio = uiState.isResourceLive,
             isLocalFile = isLocalFile,
             outputDeviceName = outputDeviceName,
+            playbackResource = playbackResource,
         )
     }
 
