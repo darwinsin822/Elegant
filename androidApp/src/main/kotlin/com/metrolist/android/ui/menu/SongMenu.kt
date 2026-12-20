@@ -255,4 +255,5 @@ fun SongMenu(
             MediaMenuSheetContent(model)
         }
     }
+    downloadAction.confirmationDialog(onDismiss)
 }

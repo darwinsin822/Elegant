@@ -10,10 +10,32 @@
 package com.metrolist.android.ui.menu
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.metrolist.android.playback.rechord.ReChordLocalDownloader
+import com.metrolist.shared.ui.icons.MetrolistIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -112,6 +134,7 @@ internal fun rememberMediaDownloadAction(
     }.collectAsState(initial = item is PlaylistItem && item.isDownloaded)
     var preparingRemoval by remember(item.id) { mutableStateOf(false) }
     var awaitingPermission by remember(item.id) { mutableStateOf(false) }
+    var showEngineChooser by remember(item.id) { mutableStateOf(false) }
     var pendingRemovalIds by remember(item.id) { mutableStateOf<Set<String>?>(null) }
 
     fun remove(ids: Set<String>) {
@@ -173,41 +196,173 @@ internal fun rememberMediaDownloadAction(
                 awaitingPermission = true
                 var requestingPermission = true
                 requireDownloadNotifications {
-                    if (item is PlaylistItem) downloadManager.trackPlaylist(item.id)
-                    if (onDownload != null) {
-                        onDownload()
-                    } else {
-                        scope.launch {
-                            try {
-                                val songs =
-                                    if (item is PlaylistItem && !item.isLocal && !item.id.startsWith("auto:")) {
-                                        database.loadAndCachePlaylist(GlobalYouTubeRepository.instance, item.id).playlistSongs()
-                                    } else {
-                                        loadSongs()
-                                    }
-                                val count = downloadManager.downloadAll(songs)
-                                Toast
-                                    .makeText(
-                                        context,
-                                        getPluralString(Res.plurals.queued_downloads, count, count),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                refreshKey++
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (_: Exception) {
-                                Toast.makeText(context, getString(Res.string.home_load_item_failed, item.title), Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                    }
                     awaitingPermission = false
-                    if (!requestingPermission) onDismiss()
+                    showEngineChooser = true
+                    if (!requestingPermission) {
+                        // keep sheet open while user picks Descarga cifrada vs Descarga local
+                    }
                 }
                 requestingPermission = false
             }
         },
-        isConfirming = { preparingRemoval || awaitingPermission || pendingRemovalIds != null },
+        isConfirming = { preparingRemoval || awaitingPermission || showEngineChooser || pendingRemovalIds != null },
         confirmationDialog = { onConfirmed ->
+            PopupContent(showEngineChooser.takeIf { it }) {
+                AlertDialog(
+                    onDismissRequest = { showEngineChooser = false },
+                    title = { Text("Tipo de descarga") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "Elige el motor de descarga para \"${item.title}\":",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        showEngineChooser = false
+                                        if (item is PlaylistItem) downloadManager.trackPlaylist(item.id)
+                                        if (onDownload != null) {
+                                            onDownload()
+                                            onConfirmed()
+                                        } else {
+                                            scope.launch {
+                                                try {
+                                                    val songs =
+                                                        if (item is PlaylistItem && !item.isLocal && !item.id.startsWith("auto:")) {
+                                                            database.loadAndCachePlaylist(GlobalYouTubeRepository.instance, item.id).playlistSongs()
+                                                        } else {
+                                                            loadSongs()
+                                                        }
+                                                    val count = downloadManager.downloadAll(songs)
+                                                    Toast
+                                                        .makeText(
+                                                            context,
+                                                            getPluralString(Res.plurals.queued_downloads, count, count),
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    refreshKey++
+                                                    onConfirmed()
+                                                } catch (error: CancellationException) {
+                                                    throw error
+                                                } catch (_: Exception) {
+                                                    Toast.makeText(context, getString(Res.string.home_load_item_failed, item.title), Toast.LENGTH_SHORT).show()
+                                                }
+                                            }
+                                        }
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = MetrolistIcons.Rounded.Lock,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Descarga cifrada",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "Motor interno de Elegant (caché cifrada offline)",
+                                            fontSize = 12.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        showEngineChooser = false
+                                        scope.launch {
+                                            try {
+                                                val songs =
+                                                    if (item is PlaylistItem && !item.isLocal && !item.id.startsWith("auto:")) {
+                                                        database.loadAndCachePlaylist(GlobalYouTubeRepository.instance, item.id).playlistSongs()
+                                                    } else {
+                                                        loadSongs()
+                                                    }
+                                                val playlistTitle = (item as? PlaylistItem)?.title
+                                                val playlistId = (item as? PlaylistItem)?.id
+                                                when (val res = ReChordLocalDownloader.enqueue(context, songs, playlistTitle, playlistId)) {
+                                                    is ReChordLocalDownloader.EnqueueResult.Queued -> {
+                                                        Toast.makeText(
+                                                            context,
+                                                            "Descarga local en cola (${res.count})",
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                        onConfirmed()
+                                                    }
+                                                    ReChordLocalDownloader.EnqueueResult.WifiRequired -> {
+                                                        Toast.makeText(
+                                                            context,
+                                                            "Solo Wi-Fi activado para descargas locales",
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    }
+                                                    ReChordLocalDownloader.EnqueueResult.Empty -> Unit
+                                                }
+                                            } catch (error: CancellationException) {
+                                                throw error
+                                            } catch (_: Exception) {
+                                                Toast.makeText(context, getString(Res.string.home_load_item_failed, item.title), Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = MetrolistIcons.Outlined.Folder,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Descarga local",
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 15.sp,
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "Motor ReChord (archivos reales en Music/Elegant con plantilla)",
+                                            fontSize = 12.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = { showEngineChooser = false },
+                            shapes = ButtonDefaults.shapes(),
+                        ) { Text(stringResource(Res.string.cancel)) }
+                    },
+                )
+            }
             PopupContent(pendingRemovalIds) { ids ->
                 AlertDialog(
                     onDismissRequest = { pendingRemovalIds = null },

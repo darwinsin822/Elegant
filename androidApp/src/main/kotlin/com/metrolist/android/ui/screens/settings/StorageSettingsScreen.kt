@@ -61,6 +61,7 @@ import com.metrolist.android.R
 import com.metrolist.android.playback.AudioCacheManager
 import com.metrolist.android.playback.DownloadService
 import com.metrolist.android.playback.SongDownloadManager
+import com.metrolist.android.playback.rechord.ReChordDownloadSettingsDialog
 import com.metrolist.android.ui.player.CanvasCache
 import com.metrolist.shared.api.artwork.AnimatedArtworkService
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
@@ -683,9 +684,25 @@ fun StorageSettingsScreen(
             SettingsSubScreenGroup(
                 title = stringResource(Res.string.downloads),
             ) {
+                var showReChordDownloadSettings by remember { mutableStateOf(false) }
+                if (showReChordDownloadSettings) {
+                    ReChordDownloadSettingsDialog(
+                        onDismiss = { showReChordDownloadSettings = false },
+                    )
+                }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    SettingsSubScreenItemRow(
+                        item =
+                            SettingsSubScreenItem(
+                                title = "Descarga local (Motor ReChord)",
+                                description = "Calidad (Sin pérdida / Alta / Estándar), Wi-Fi, Music/Elegant y plantillas",
+                                onClick = { showReChordDownloadSettings = true },
+                            ),
+                        isFirst = true,
+                        isLast = false,
+                    )
                     SettingsSubScreenItemRow(
                         item =
                             SettingsSubScreenItem(
@@ -697,7 +714,7 @@ fun StorageSettingsScreen(
                                     ),
                                 onClick = onNavigateToDownloads,
                             ),
-                        isFirst = true,
+                        isFirst = false,
                         isLast = false,
                     )
                     val isCustomLocation = downloadLocation == AudioCacheManager.LOCATION_CUSTOM
