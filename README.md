@@ -4,8 +4,8 @@
   <p><strong>Reproductor musical audiófilo para Android en Negro Obsidiana &amp; Dorado Champán con estética Vinyl/Poster, Audio Pipeline en vivo y ReChord Audio Studio.</strong></p>
 
   <p>
-    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk">
-      <img src="https://img.shields.io/badge/Descargar%20APK-v14.0.5%20(30.3%20MB)-E8C882?style=for-the-badge&logo=android&logoColor=090A0D&labelColor=090A0D" alt="Descargar Elegant v14.0.5 APK" />
+    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.7/Elegant-v14.0.7-mejorado.apk">
+      <img src="https://img.shields.io/badge/Descargar%20APK-v14.0.7%20(32.4%20MiB)-E8C882?style=for-the-badge&logo=android&logoColor=090A0D&labelColor=090A0D" alt="Descargar Elegant v14.0.7 APK" />
     </a>
     <a href="https://github.com/darwinsin822/Elegant/releases/latest">
       <img src="https://img.shields.io/github/v/release/darwinsin822/Elegant?style=for-the-badge&color=E8C882&labelColor=090A0D" alt="Último Release" />
@@ -16,7 +16,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk"><strong>⬇ Descarga directa · Elegant v14.0.5 APK (Android 7.0+ · ARM64 / ARMv7)</strong></a>
+    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.7/Elegant-v14.0.7-mejorado.apk"><strong>⬇ Descarga directa · Elegant v14.0.7 APK (Android 7.0+ · ARM64 / ARMv7)</strong></a>
   </p>
 </div>
 
@@ -57,10 +57,16 @@
 
 ## Descarga
 
-- **[Descargar Elegant v14.0.5 APK](https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk)** (`30.3 MB` · `Android 7.0+` · `ARM64 / ARMv7`)
+- **[Descargar Elegant v14.0.7 APK](https://github.com/darwinsin822/Elegant/releases/download/v14.0.7/Elegant-v14.0.7-mejorado.apk)** (`32,4 MiB` · `Android 7.0+` · `ARM64 / ARMv7`)
 - **Página de Releases:** [github.com/darwinsin822/Elegant/releases/latest](https://github.com/darwinsin822/Elegant/releases/latest)
-- **Paquete:** `com.elegant.music` (`versionCode 159`)
-- **SHA-256:** `bf3136652adf8befc4a790cff5905c58c3049dfdf36bd2a7b91617aac5613403`
+- **Paquete:** `com.elegant.music` (`versionCode 161`)
+- **SHA-256:** `6fa74ed03fc5c5e03589eacfdea7e7d910bca7fd9975b1f2c5795f4153202ef6`
+
+## Novedades de la versión 14.0.7
+
+- **Carátulas y color:** el vinilo, el disco de imagen y el póster muestran la portada de la canción. El fondo usa sus colores en un degradado.
+- **Duplicados locales:** abre el menú ⋮ de una carpeta para revisar y eliminar archivos idénticos. Se conserva una copia de cada grupo.
+- **Letras:** en Ajustes → Reproducción, activa **Keep screen on during lyrics** para mantener la pantalla encendida mientras suena la música y ves la letra. Viene desactivado.
 
 ---
 
@@ -120,7 +126,7 @@ A partir del linaje de **MetroSpot / Metrolist / InnerTune** y los conceptos de 
 - **Reproductor unificado (`ElegantNowPlayingScreen`):** skins intercambiables (`VINYL`, `PICTURE_DISC`, `POSTER`, `DEFAULT`), brazo metálico animado por física de resorte, extracción dinámica de paleta por carátula y sincronización palabra por palabra (`WordTimestamp`).
 - **Audio Path Banner & Fidelity Score (`AudioPipelineDialog`):** visualización en vivo de la ruta de señal (`TRACK INFO` → `DECODER` → `RESAMPLER` → `OUTPUT`) adaptada al motor de MetroSpot.
 - **ReChord Audio Studio (`ReChordAudioStudioDialog`):** panel unificado de 10 controles (Vinyl Studio, Scratch/Pitch Scrubbing, EQ de 12 bandas con Preamp y Limitador, ReplayGain, memoria de volumen por DAC, buffer look-ahead/Gapless, Lead-In Silence, modo horizontal y bucle A-B con Fade-Out).
-- **Optimización Android (ARM64/ARMv7, R8 y WebP):** reducción del APK a `30.3 MB` eliminando ABIs innecesarias y optimizando recursos gráficos.
+- **Optimización Android (ARM64/ARMv7, R8 y WebP):** el APK incluye las dos arquitecturas ARM y recursos gráficos optimizados.
 
 ---
 
