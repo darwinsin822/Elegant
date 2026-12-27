@@ -19,7 +19,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.state.GlobalYouTubeRepository
-import com.metrolist.shared.youtube.extraction.models.forAudioDownload
+import com.metrolist.android.playback.forAudioDownload
 import com.metrolist.shared.youtube.extraction.models.toContentHints
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

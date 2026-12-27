@@ -49,7 +49,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -60,7 +59,6 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.metrolist.shared.ui.components.images.AsyncImage
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -227,12 +225,7 @@ fun ReChordVinylTurntable(
                         .clip(CircleShape)
                         .background(Color(0xFF141416)),
                 ) {
-                    AsyncImage(
-                        url = artworkUrl as? String,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    ReChordCover(artworkUrl as? String)
                 }
                 // Translucent vinyl grooves + specular sheen layered over picture disc
                 Canvas(
@@ -270,12 +263,7 @@ fun ReChordVinylTurntable(
                         .clip(CircleShape)
                         .background(Color(0xFF111113)),
                 ) {
-                    AsyncImage(
-                        url = artworkUrl as? String,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    ReChordCover(artworkUrl as? String)
                 }
                 // Label ring & spindle pin
                 Canvas(modifier = Modifier.fillMaxSize()) {

@@ -2989,6 +2989,8 @@
     <string name="pause_music_when_media_is_muted_desc">Pause playback when the device media volume is muted. The app resumes playback when the volume is restored.</string>
     <!-- Translators: Option or section label for keep screen on when player is expanded in the settings. -->
     <string name="keep_screen_on">Keep screen on</string>
+    <string name="keep_screen_on_during_lyrics">Keep screen on during lyrics</string>
+    <string name="keep_screen_on_during_lyrics_help">Keep the screen awake while music plays and lyrics are visible.</string>
     <string name="keep_screen_on_both">%1$s + %2$s</string>
     <!-- Translators: Option or section label for beta tag in the settings. -->
     <string name="beta_tag">[BETA]</string>
@@ -5566,6 +5568,11 @@
     <string name="local_permission_required">Storage permission is required to read your local music</string>
     <string name="local_grant_permission">Grant Permission</string>
     <string name="local_rescan">Rescan Storage</string>
+    <string name="local_find_copies">Find duplicate songs</string>
+    <string name="local_checking_copies">Comparing files…</string>
+    <string name="local_no_copies">No identical files found in this folder.</string>
+    <string name="local_delete_copies">Delete %1$d identical copies from this folder? One file from each group will be kept.</string>
+    <string name="local_copies_error">Some files could not be checked or removed. Refresh the folder and try again.</string>
     <string name="local_play_all">Play All</string>
     <string name="local_shuffle">Shuffle</string>
     <string name="local_sort">Sort</string>
@@ -5636,4 +5643,25 @@
     <string name="radio_remove_station">Remove station</string>
     <string name="radio_saved_toast">Added to your stations</string>
     <string name="radio_removed_toast">Removed from your stations</string>
+
+    <!-- Elegant player skins and Discman -->
+    <string name="elegant_player_skin">Player theme</string>
+    <string name="elegant_skin_default">Default</string>
+    <string name="elegant_skin_vinyl">Classic vinyl</string>
+    <string name="elegant_skin_picture">Picture disc</string>
+    <string name="elegant_skin_poster">Lyrics poster</string>
+    <string name="discman">Discman</string>
+    <string name="discman_color">Discman color</string>
+    <string name="discman_color_cyan">Electric cyan</string>
+    <string name="discman_color_violet">Ultraviolet</string>
+    <string name="discman_color_pink">Neon pink</string>
+    <string name="discman_color_green">Laser green</string>
+    <string name="discman_color_blue">Electric blue</string>
+    <string name="discman_color_orange">Orange</string>
+    <string name="discman_color_yellow">Bright yellow</string>
+    <string name="discman_color_red">Vivid red</string>
+    <string name="discman_color_turquoise">Turquoise</string>
+    <string name="discman_color_magenta">Magenta</string>
+    <string name="discman_track">TRK %1$s</string>
+    <string name="discman_studio">Audio studio</string>
 </resources>

@@ -39,6 +39,9 @@ import com.metrolist.shared.settings.isDesktopMac
 import com.metrolist.shared.settings.normalizeDefaultOpenTab
 import com.metrolist.shared.settings.updateDefaultOpenTab
 import com.metrolist.shared.ui.icons.MetrolistIcons
+import com.metrolist.shared.ui.player.rechord.DiscmanLight
+import com.metrolist.shared.ui.player.rechord.MetroChordPlayerSkin
+import com.metrolist.shared.ui.player.rechord.label
 import com.metrolist.shared.ui.theme.BrandTheme
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
@@ -395,6 +398,22 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
         }
         if (host.platform != SettingsPlatform.DESKTOP) {
             group("playerAppearance", stringResource(Res.string.appearance_player)) {
+                if (host.platform == SettingsPlatform.ANDROID) {
+                    choice(
+                        id = "elegantPlayerSkin",
+                        title = stringResource(Res.string.elegant_player_skin),
+                        valueLabel = stringResource(settings.elegantPlayerSkin.label),
+                        choices = MetroChordPlayerSkin.entries.map { SettingsChoice(it.name, stringResource(it.label)) },
+                        selectedChoiceId = settings.elegantPlayerSkin.name,
+                    ) { settings.elegantPlayerSkin = MetroChordPlayerSkin.valueOf(it) }
+                    choice(
+                        id = "discmanLight",
+                        title = stringResource(Res.string.discman_color),
+                        valueLabel = stringResource(settings.discmanLight.label),
+                        choices = DiscmanLight.entries.map { SettingsChoice(it.name, stringResource(it.label)) },
+                        selectedChoiceId = settings.discmanLight.name,
+                    ) { settings.discmanLight = DiscmanLight.valueOf(it) }
+                }
                 if (SettingsPageId.PLAYER_STYLE in host.availablePages) {
                     navigation(
                         id = "playerStyle",

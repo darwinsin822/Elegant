@@ -33,10 +33,13 @@ data class LocalAudioTrack(
     val folderPath: String,
     val dateModified: Long = 0L,
     val albumArtUri: String? = null,
+    val discNumber: Int? = null,
+    val trackNumber: Int? = null,
+    val indexedByMediaStore: Boolean = id > 0,
 ) : Serializable {
     val contentUriString: String
         get() =
-            if (id > 0) {
+            if (indexedByMediaStore) {
                 ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString()
             } else {
                 Uri.fromFile(File(path)).toString()

@@ -104,6 +104,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -129,6 +130,8 @@ interface PlayerPlatformServices {
     val supportsCanvasPreloading: Boolean get() = false
 
     val artworkVisible: Flow<Boolean> get() = flowOf(true)
+
+    suspend fun embeddedArtwork(song: SongItem): String? = null
 
     suspend fun extractArtworkColors(
         songId: String,
@@ -209,6 +212,12 @@ class PlayerViewModel(
     val bufferedProgress: StateFlow<Float> = playerConnection.bufferedProgress
 
     private val gradientColorsCache = linkedMapOf<String, PlayerArtworkColors>()
+    private val reChordVisible = MutableStateFlow(false)
+
+    internal fun setReChordVisible(visible: Boolean) {
+        reChordVisible.value = visible
+    }
+
     private var lastProcessedSongId: String? = null
     private var lyricsFetchJob: Job? = null
     private val animatedCoverFetch = CanvasFetchRequest(viewModelScope)
@@ -285,6 +294,10 @@ class PlayerViewModel(
                                 title = it.title,
                                 artists = it.artists,
                                 thumbnail = it.thumbnail,
+                                embeddedCover =
+                                    _uiState.value.currentSong
+                                        ?.embeddedCover
+                                        .takeUnless { isNewSong },
                                 duration = it.duration.toDurationMillis(),
                                 albumId = it.album?.id ?: previousAlbumId.takeUnless { isNewSong },
                                 album = it.album?.name ?: previousAlbum.takeUnless { isNewSong },
@@ -378,13 +391,30 @@ class PlayerViewModel(
 
         val artworkVisible = platform.artworkVisible.stateIn(viewModelScope, SharingStarted.Eagerly, false)
         viewModelScope.launch {
+            playerConnection.currentSong
+                .distinctUntilChangedBy { it?.id }
+                .collectLatestWhileVisible(artworkVisible) { song ->
+                    if (song == null || !song.isLocal) return@collectLatestWhileVisible
+                    val cover = platform.embeddedArtwork(song) ?: return@collectLatestWhileVisible
+                    val current = _uiState.value.currentSong ?: return@collectLatestWhileVisible
+                    if (current.id == song.id) {
+                        _uiState.value = _uiState.value.copy(currentSong = current.copy(embeddedCover = cover))
+                    }
+                }
+        }
+        viewModelScope.launch {
             combine(
-                playerConnection.currentSong.map { it?.id to it?.thumbnail }.distinctUntilChanged(),
+                _uiState
+                    .map { it.currentSong }
+                    .distinctUntilChanged()
+                    .map { it?.id to it?.displayThumbnail }
+                    .distinctUntilChanged(),
                 snapshotFlow { Settings.shared.playerBackgroundStyle },
-            ) { (id, thumbnail), style ->
+                reChordVisible,
+            ) { (id, thumbnail), style, reChord ->
                 id to
                     thumbnail.takeIf {
-                        style == PlayerBackgroundStyle.GRADIENT || style == PlayerBackgroundStyle.ANIMATED_GRADIENT
+                        reChord || style == PlayerBackgroundStyle.GRADIENT || style == PlayerBackgroundStyle.ANIMATED_GRADIENT
                     }
             }.distinctUntilChanged().collectLatestWhileVisible(artworkVisible) { (id, thumbnail) ->
                 extractColors(id, thumbnail)
@@ -1082,7 +1112,7 @@ class PlayerViewModel(
             gradientColorsCache[thumbnailUrl] = colors
             while (gradientColorsCache.size > 32) gradientColorsCache.remove(gradientColorsCache.keys.first())
         }
-        if (playerConnection.currentSong.value?.let { it.id == songId && it.thumbnail == thumbnailUrl } != true) return
+        if (_uiState.value.currentSong?.let { it.id == songId && it.displayThumbnail == thumbnailUrl } != true) return
         _uiState.value =
             _uiState.value.copy(
                 dominantColor = colors?.dominant ?: DefaultThemeColor,
@@ -2139,8 +2169,17 @@ class PlayerViewModel(
         val musicVideoCanvas: MusicVideoCanvas? = null,
         val canvasState: CanvasArtworkState = CanvasArtworkState.NOT_REQUESTED,
         val pendingCanvasSources: Set<CanvasContentSource> = emptySet(),
+        val embeddedCover: String? = null,
     ) {
-        val displayThumbnail: String? get() = toSongItem().previewThumbnailUrl
+        val displayThumbnail: String?
+            get() =
+                embeddedCover ?: toSongItem().previewThumbnailUrl?.takeIf { it.isNotBlank() }
+                    ?: id.takeIf { !isUploaded && videoIdPattern.matches(it) }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+
+        private companion object {
+            val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
+        }
+
         val isOfficialMusicVideo: Boolean
             get() = isOfficialVideoType(musicVideoType)
         val isLive: Boolean

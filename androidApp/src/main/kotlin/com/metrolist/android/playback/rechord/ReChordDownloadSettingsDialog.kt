@@ -131,7 +131,7 @@ fun ReChordDownloadSettingsDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = MetrolistIcons.ArrowBack,
+                            imageVector = MetrolistIcons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Atrás",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp),
@@ -202,7 +202,7 @@ fun ReChordDownloadSettingsDialog(
                             )
 
                             DownloadSettingsRow(
-                                icon = MetrolistIcons.QueueMusic,
+                                icon = MetrolistIcons.AutoMirrored.Filled.QueueMusic,
                                 title = "Plantilla de lista de reproducción",
                                 subtitle = playlistTemplate,
                                 onClick = { subPage = ReChordDownloadSubPage.PLAYLIST_TEMPLATE },

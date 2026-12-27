@@ -391,6 +391,14 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     selectedChoiceId = settings.keepScreenOnMode.name,
                     description = stringResource(Res.string.settings_screen_awake_summary),
                 ) { settings.keepScreenOnMode = KeepScreenOnMode.valueOf(it) }
+                if (host.platform == SettingsPlatform.ANDROID) {
+                    switch(
+                        id = "keepScreenOnDuringLyrics",
+                        title = stringResource(Res.string.keep_screen_on_during_lyrics),
+                        description = stringResource(Res.string.keep_screen_on_during_lyrics_help),
+                        checked = settings.keepScreenOnDuringLyrics,
+                    ) { settings.keepScreenOnDuringLyrics = it }
+                }
             }
         }
     }
