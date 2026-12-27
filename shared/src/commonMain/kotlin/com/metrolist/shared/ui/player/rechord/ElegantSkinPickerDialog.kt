@@ -20,9 +20,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.metrolist.shared.ui.icons.MetrolistIcons
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.discman_color
+import com.metrolist.shared.generated.resources.done
+import com.metrolist.shared.generated.resources.elegant_player_skin
+import com.metrolist.shared.ui.icons.MetrolistIcons
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun ElegantSkinPickerDialog(
@@ -45,6 +52,8 @@ fun ElegantSkinPickerDialog(
     onSelectSkin: (MetroChordPlayerSkin) -> Unit,
     onSelectFinish: (VinylDiscFinish) -> Unit,
     onDismiss: () -> Unit,
+    discmanLight: DiscmanLight? = null,
+    onSelectLight: ((DiscmanLight) -> Unit)? = null,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -57,29 +66,28 @@ fun ElegantSkinPickerDialog(
                 .clip(RoundedCornerShape(26.dp))
                 .background(Color(0xFF17171A))
                 .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(26.dp))
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
         ) {
             Text(
-                text = "Estilo de Reproductor · Elegant",
+                text = stringResource(Res.string.elegant_player_skin),
                 color = Color.White,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Elige la estética del reproductor y el acabado del vinilo",
-                color = Color.White.copy(alpha = 0.62f),
-                fontSize = 12.5.sp,
-            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            val skins: List<Pair<MetroChordPlayerSkin, ImageVector>> = listOf(
-                MetroChordPlayerSkin.VINYL to MetrolistIcons.Outlined.Album,
-                MetroChordPlayerSkin.PICTURE_DISC to MetrolistIcons.Outlined.Radio,
-                MetroChordPlayerSkin.POSTER to MetrolistIcons.Outlined.Lyrics,
-                MetroChordPlayerSkin.DEFAULT to MetrolistIcons.Outlined.MusicNote,
-            )
+            val skins =
+                buildList<Pair<MetroChordPlayerSkin, ImageVector>> {
+                    add(MetroChordPlayerSkin.VINYL to MetrolistIcons.Outlined.Album)
+                    add(MetroChordPlayerSkin.PICTURE_DISC to MetrolistIcons.Outlined.Radio)
+                    add(MetroChordPlayerSkin.POSTER to MetrolistIcons.Outlined.Lyrics)
+                    if (discmanLight != null && onSelectLight != null) {
+                        add(MetroChordPlayerSkin.DISCMAN to MetrolistIcons.Outlined.Album)
+                    }
+                    add(MetroChordPlayerSkin.DEFAULT to MetrolistIcons.Outlined.MusicNote)
+                }
 
             skins.forEach { (skin, icon) ->
                 val selected = skin == currentSkin
@@ -106,7 +114,7 @@ fun ElegantSkinPickerDialog(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = skin.displayName,
+                        text = stringResource(skin.label),
                         color = Color.White,
                         fontSize = 14.5.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -119,6 +127,30 @@ fun ElegantSkinPickerDialog(
                             tint = accentColor,
                             modifier = Modifier.size(18.dp),
                         )
+                    }
+                }
+            }
+
+            if (currentSkin == MetroChordPlayerSkin.DISCMAN && discmanLight != null && onSelectLight != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(Res.string.discman_color), color = Color.White)
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    DiscmanLight.entries.forEach { light ->
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .selectable(selected = light == discmanLight) { onSelectLight(light) }
+                                .padding(7.dp)
+                                .background(light.color, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                MetrolistIcons.Default.Check,
+                                contentDescription = stringResource(light.label),
+                                tint = if (light == discmanLight) Color.Black else Color.Transparent,
+                            )
+                        }
                     }
                 }
             }
@@ -194,7 +226,7 @@ fun ElegantSkinPickerDialog(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Listo",
+                    text = stringResource(Res.string.done),
                     color = Color.White,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,

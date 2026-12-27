@@ -113,8 +113,10 @@ import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.local.model.LocalAlbum
 import com.metrolist.android.local.model.LocalArtist
 import com.metrolist.android.local.model.LocalAudioTrack
+import com.metrolist.android.local.rememberLocalCover
 import com.metrolist.android.local.model.LocalFolder
 import com.metrolist.android.local.model.LocalSortOrder
+import com.metrolist.android.local.model.tracksMatching
 import com.metrolist.android.local.viewmodel.LocalMusicTab
 import com.metrolist.android.local.viewmodel.LocalMusicViewModel
 import com.metrolist.android.playback.LocalPlayerConnection
@@ -129,6 +131,7 @@ import com.metrolist.shared.generated.resources.local_album_meta
 import com.metrolist.shared.generated.resources.local_albums
 import com.metrolist.shared.generated.resources.local_artist_meta
 import com.metrolist.shared.generated.resources.local_artists
+import com.metrolist.shared.generated.resources.local_find_copies
 import com.metrolist.shared.generated.resources.local_folders
 import com.metrolist.shared.generated.resources.local_grant_permission
 import com.metrolist.shared.generated.resources.local_music_empty
@@ -190,6 +193,7 @@ fun LocalMusicScreen(
 
     var showFolderManagerDialog by remember { mutableStateOf(false) }
     var folderPendingExclusion by remember { mutableStateOf<LocalFolder?>(null) }
+    var folderCheckingCopies by remember { mutableStateOf<LocalFolder?>(null) }
     var folderPendingRename by remember { mutableStateOf<LocalFolder?>(null) }
     var folderShowingPath by remember { mutableStateOf<LocalFolder?>(null) }
 
@@ -516,6 +520,7 @@ fun LocalMusicScreen(
                                 )
                             },
                             onExcludeFolder = { fld -> folderPendingExclusion = fld },
+                            onFindCopies = { folderCheckingCopies = it },
                             onRenameFolder = { fld -> folderPendingRename = fld },
                             onTogglePinFolder = { fld -> viewModel.togglePinFolder(fld.path) },
                             onShowFolderPath = { fld -> folderShowingPath = fld },
@@ -551,6 +556,14 @@ fun LocalMusicScreen(
         }
     }
 
+    folderCheckingCopies?.let { folder ->
+        FolderCopiesDialog(
+            folder = folder,
+            nowPlayingId = nowPlayingId,
+            onDismiss = { folderCheckingCopies = null },
+            onRefresh = viewModel::rescan,
+        )
+    }
     folderPendingExclusion?.let { target ->
         AlertDialog(
             onDismissRequest = { folderPendingExclusion = null },
@@ -700,6 +713,7 @@ private fun MainTabsContent(
     onPlayFolder: (LocalFolder) -> Unit,
     onShuffleFolder: (LocalFolder) -> Unit,
     onExcludeFolder: (LocalFolder) -> Unit,
+    onFindCopies: (LocalFolder) -> Unit,
     onRenameFolder: (LocalFolder) -> Unit,
     onTogglePinFolder: (LocalFolder) -> Unit,
     onShowFolderPath: (LocalFolder) -> Unit,
@@ -763,6 +777,7 @@ private fun MainTabsContent(
                     onPlayFolder = onPlayFolder,
                     onShuffleFolder = onShuffleFolder,
                     onExcludeFolder = onExcludeFolder,
+                    onFindCopies = onFindCopies,
                     onRenameFolder = onRenameFolder,
                     onTogglePinFolder = onTogglePinFolder,
                     onShowFolderPath = onShowFolderPath,
@@ -884,6 +899,7 @@ private fun FoldersTabContent(
     onPlayFolder: (LocalFolder) -> Unit,
     onShuffleFolder: (LocalFolder) -> Unit,
     onExcludeFolder: (LocalFolder) -> Unit,
+    onFindCopies: (LocalFolder) -> Unit,
     onRenameFolder: (LocalFolder) -> Unit,
     onTogglePinFolder: (LocalFolder) -> Unit,
     onShowFolderPath: (LocalFolder) -> Unit,
@@ -1039,6 +1055,14 @@ private fun FoldersTabContent(
                                 onClick = {
                                     menuExpanded = false
                                     onShowFolderPath(folder)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.local_find_copies)) },
+                                leadingIcon = { Icon(MetrolistIcons.Outlined.Delete, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onFindCopies(folder)
                                 },
                             )
                             HorizontalDivider()
@@ -1207,9 +1231,10 @@ private fun AlbumsTabContent(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(fallbackColor.copy(alpha = 0.18f)),
                     ) {
-                        if (!album.albumArtUri.isNullOrBlank()) {
+                        val coverModel = rememberLocalCover(album.tracks.firstOrNull(), album.albumArtUri)
+                        if (coverModel != null) {
                             AsyncImage(
-                                model = album.albumArtUri,
+                                model = coverModel,
                                 contentDescription = album.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
@@ -1319,9 +1344,10 @@ private fun SongsTabContent(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                     ) {
-                        if (!track.albumArtUri.isNullOrBlank()) {
+                        val coverModel = rememberLocalCover(track, track.albumArtUri)
+                        if (coverModel != null) {
                             AsyncImage(
-                                model = track.albumArtUri,
+                                model = coverModel,
                                 contentDescription = track.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
@@ -1774,15 +1800,8 @@ private fun AlbumDetailView(
 ) {
     val fallbackColor = remember(album.title) { accentColorFromString(album.title) }
     val displayedTracks =
-        remember(album.tracks, searchQuery) {
-            if (searchQuery.isBlank()) {
-                album.tracks
-            } else {
-                album.tracks.filter {
-                    it.title.contains(searchQuery, ignoreCase = true) ||
-                        it.artist.contains(searchQuery, ignoreCase = true)
-                }
-            }
+        remember(album, searchQuery) {
+            album.tracksMatching(searchQuery)
         }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1790,9 +1809,10 @@ private fun AlbumDetailView(
             title = album.title,
             subtitle = stringResource(Res.string.local_album_meta, album.artist, displayedTracks.size),
             heroContent = {
-                if (!album.albumArtUri.isNullOrBlank()) {
+                val coverModel = rememberLocalCover(album.tracks.firstOrNull(), album.albumArtUri)
+                if (coverModel != null) {
                     AsyncImage(
-                        model = album.albumArtUri,
+                        model = coverModel,
                         contentDescription = album.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

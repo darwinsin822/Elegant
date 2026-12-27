@@ -230,8 +230,10 @@ import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.navigation.blockInput
+import com.metrolist.shared.ui.player.rechord.DiscmanControls
 import com.metrolist.shared.ui.player.rechord.ElegantPlayerHost
 import com.metrolist.shared.ui.player.rechord.ElegantSkinPickerDialog
+import com.metrolist.shared.ui.player.rechord.LocalDiscmanControls
 import com.metrolist.shared.ui.player.rechord.MetroChordPlayerSkin
 import com.metrolist.shared.ui.player.rechord.VinylDiscFinish
 import com.metrolist.shared.ui.theme.BrandTheme
@@ -518,7 +520,6 @@ fun PlayerScreen(
     val toggleDisplayedLike = { if (displaysPlayingSong) viewModel.toggleLike() }
     val shareDisplayedSong = { if (displaysPlayingSong) viewModel.shareSong() }
     val copyDisplayedSongLink = { if (displaysPlayingSong) viewModel.copySongLink() }
-    SideEffect { onLyricsVisibleChange(uiState.isLyricsVisible) }
 
     val platform = LocalPlayerPlatform.current
     val playerConnection = LocalPlayerSession.current
@@ -590,8 +591,8 @@ fun PlayerScreen(
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showLyricsMenu by remember { mutableStateOf(false) }
     var showLyricsOffsetEditor by rememberSaveable(currentSong?.id) { mutableStateOf(false) }
-    var activeElegantSkin by rememberSaveable { mutableStateOf(MetroChordPlayerSkin.VINYL) }
-    var activeVinylFinish by rememberSaveable { mutableStateOf(VinylDiscFinish.GOLD) }
+    val activeElegantSkin = Settings.shared.elegantPlayerSkin
+    var activeVinylFinish by rememberSaveable { mutableStateOf(VinylDiscFinish.OBSIDIAN) }
     var showElegantSkinPicker by remember { mutableStateOf(false) }
     val hapticManager = rememberMetrolistHaptics()
     var seekFeedback by remember { mutableStateOf<SeekFeedback?>(null) }
@@ -985,6 +986,10 @@ fun PlayerScreen(
             val queueSlideDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
             val queueCoversPlayer = !useLandscapeLayout && queueSheetState.isSettledExpanded
             val contentActive = playerContentState.isActive && !queueCoversPlayer
+            SideEffect { onLyricsVisibleChange(contentActive && uiState.isLyricsVisible) }
+            DisposableEffect(Unit) {
+                onDispose { onLyricsVisibleChange(false) }
+            }
             val hasVisibleVideoTransitionIndicator =
                 isVideoModeResolving &&
                     showVideoButton &&
@@ -1045,6 +1050,19 @@ fun PlayerScreen(
                 }
 
             CompositionLocalProvider(
+                LocalDiscmanControls provides
+                    if (activeElegantSkin == MetroChordPlayerSkin.DISCMAN) {
+                        DiscmanControls(
+                            queueIndex = currentQueueIndex,
+                            shuffle = isShuffleOn,
+                            repeatMode = repeatMode,
+                            seekable = !uiState.isResourceLive && uiState.duration > 0L,
+                            onShuffle = viewModel::toggleShuffle,
+                            onRepeat = viewModel::toggleRepeat,
+                        )
+                    } else {
+                        null
+                    },
                 LocalPlayerTrackArtwork provides trackPresentation.artwork,
                 LocalPlayerArtworkPrefetchUrls provides if (isScreenVisible) artworkPrefetchUrls else emptyList(),
                 LocalPlayerContentActive provides contentActive,
@@ -2509,7 +2527,7 @@ fun PlayerScreen(
                         }
                     }
 
-                    // Elegant ReChord-inspired Now Playing overlay (Vinyl / Picture Disc / Poster).
+                    // Elegant Now Playing overlay.
                     // Automatically yields to Elegant's full Lyrics, Queue, Video, or Fullscreen views.
                     if (
                         activeElegantSkin != MetroChordPlayerSkin.DEFAULT &&
@@ -2519,6 +2537,10 @@ fun PlayerScreen(
                         !queueSheetState.isExpanded &&
                         !isTv
                     ) {
+                        DisposableEffect(viewModel, contentActive) {
+                            viewModel.setReChordVisible(contentActive)
+                            onDispose { viewModel.setReChordVisible(false) }
+                        }
                         ElegantPlayerHost(
                             skin = activeElegantSkin,
                             vinylFinish = activeVinylFinish,
@@ -2528,8 +2550,8 @@ fun PlayerScreen(
                             isLiked = isLiked,
                             volume = volume,
                             playerSession = playerConnection,
-                            outputDeviceName = castState.device?.name?.takeIf { it.isNotBlank() } ?: "This phone",
-                            onSwitchSkin = { activeElegantSkin = activeElegantSkin.nextReChord() },
+                            outputDeviceName = castState.device?.name?.takeIf { castState.isConnected && it.isNotBlank() },
+                            onSwitchSkin = { showElegantSkinPicker = true },
                             onMoreClick = { showPlayerMenu = true },
                             onLyricsClick = { viewModel.setLyricsVisible(true) },
                             onOutputClick = { showPlayerMenu = true },
@@ -2543,7 +2565,9 @@ fun PlayerScreen(
                             currentSkin = activeElegantSkin,
                             currentFinish = activeVinylFinish,
                             accentColor = uiState.dominantColor,
-                            onSelectSkin = { activeElegantSkin = it },
+                            onSelectSkin = { Settings.shared.elegantPlayerSkin = it },
+                            discmanLight = Settings.shared.discmanLight,
+                            onSelectLight = { Settings.shared.discmanLight = it },
                             onSelectFinish = { activeVinylFinish = it },
                             onDismiss = { showElegantSkinPicker = false },
                         )

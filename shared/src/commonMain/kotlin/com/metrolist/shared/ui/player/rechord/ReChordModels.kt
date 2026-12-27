@@ -14,21 +14,19 @@ import androidx.compose.ui.graphics.lerp
 /**
  * Available Now Playing visual skins ported from ReChord's aesthetic.
  */
-enum class MetroChordPlayerSkin(
-    val displayName: String,
-    val shortLabel: String,
-) {
+enum class MetroChordPlayerSkin {
     /** Classic Elegant Expressive Now Playing */
-    DEFAULT("Clásico", "Default"),
+    DEFAULT,
 
     /** Gold/Obsidian spinning vinyl record with center artwork label & metallic tonearm */
-    VINYL("Vinilo Clásico", "Vinyl"),
+    VINYL,
 
     /** Edge-to-edge picture-disc vinyl with subtle translucent grooves & metallic tonearm */
-    PICTURE_DISC("Disco de Arte", "Picture Disc"),
+    PICTURE_DISC,
 
     /** Curved-arc full-bleed cover art, curved seekbar & glowing word-by-word lyrics */
-    POSTER("Póster Letras", "Poster"),
+    POSTER,
+    DISCMAN,
     ;
 
     fun next(): MetroChordPlayerSkin =
@@ -36,14 +34,16 @@ enum class MetroChordPlayerSkin(
             DEFAULT -> VINYL
             VINYL -> PICTURE_DISC
             PICTURE_DISC -> POSTER
-            POSTER -> DEFAULT
+            POSTER -> DISCMAN
+            DISCMAN -> DEFAULT
         }
 
     fun nextReChord(): MetroChordPlayerSkin =
         when (this) {
             VINYL -> PICTURE_DISC
             PICTURE_DISC -> POSTER
-            POSTER -> VINYL
+            POSTER -> DISCMAN
+            DISCMAN -> VINYL
             DEFAULT -> VINYL
         }
 }
@@ -137,12 +137,11 @@ data class ReChordPalette(
                 } else {
                     seedColor
                 }
-            // Rich per-song cover tint anchored firmly to Elegant's Obsidian & Gold identity
-            val deepBg = lerp(obsidianBase, safeSeed, 0.44f)
-            val bottomBg = lerp(obsidianBase, safeSeed, 0.18f)
+            val deepBg = lerp(obsidianBase, safeSeed, 0.55f)
+            val bottomBg = lerp(obsidianBase, safeSeed, 0.22f)
             val buttonFill = lerp(Color(0xFF1A1B20), safeSeed, 0.28f).copy(alpha = 0.86f)
-            val accent = lerp(safeSeed, champagneGold, 0.52f)
-            val accentSoft = lerp(safeSeed, Color(0xFFF3E2B8), 0.38f)
+            val accent = lerp(safeSeed, Color.White, 0.42f)
+            val accentSoft = lerp(safeSeed, Color.White, 0.62f)
             return ReChordPalette(
                 backgroundTop = deepBg,
                 backgroundBottom = bottomBg,
@@ -155,46 +154,4 @@ data class ReChordPalette(
             )
         }
     }
-}
-
-/**
- * Live audio stream & pipeline diagnostics displayed beneath the track title and
- * inside the Audio Pipeline modal.
- */
-@Immutable
-data class AudioPipelineInfo(
-    val source: String = "YouTube Music (InnerTubeX)",
-    val format: String = "OPUS",
-    val bitDepth: Int = 24,
-    val sampleRateHz: Int = 48_000,
-    val bitrateKbps: Int = 256,
-    val channelsLabel: String = "Estéreo",
-    val decoderName: String = "c2.android.opus.decoder",
-    val decoderFormat: String = "Float32",
-    val resamplerStatus: String = "Handled by Android · 48 kHz",
-    val outputDeviceLabel: String = "This phone",
-    val outputBadge: String = "High-Precision Audio",
-    val fidelityScore: Int = 92,
-    val qualityTitle: String = "High Quality",
-    val qualitySubtitle: String = "Lossless-grade pipeline · Handled by Android",
-    val losslessBadgeText: String = "Audio de alta fidelidad",
-    val isLossless: Boolean = false,
-    val isLiveRadio: Boolean = false,
-) {
-    val pcmDataRateKbps: Int
-        get() = ((sampleRateHz.toLong() * bitDepth * 2) / 1000L).toInt()
-
-    val sampleRateLabel: String
-        get() {
-            val khz = sampleRateHz / 1000.0
-            return if (khz % 1.0 == 0.0) "${khz.toInt()} kHz" else "$khz kHz"
-        }
-
-    val compactMetadataLine: String
-        get() =
-            if (isLiveRadio) {
-                "RADIO EN VIVO · $format · $bitrateKbps kbps · $channelsLabel"
-            } else {
-                "$format · $bitDepth bits · $sampleRateLabel · $bitrateKbps kbps · $channelsLabel"
-            }
 }

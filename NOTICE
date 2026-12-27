@@ -3,12 +3,12 @@ NOTICE — Elegant (Android Music Player)
 ================================================================================
 
 Proyecto:            Elegant
-Versión:             14.0.4 (versionCode 158)
+Versión:             14.0.8 (versionCode 162)
 Paquete Android:     com.elegant.music
 Titular actual:      DarwinSin (Darwin Pinargote Franco)
 Repositorio:         https://github.com/darwinsin822/Elegant
 Licencia:            GNU General Public License v3.0 (GPL-3.0)
-Última actualización: 2026-12-17
+Última actualización: 2026-12-26
 
 --------------------------------------------------------------------------------
 DECLARACIÓN DE TRABAJO DERIVADO Y LICENCIA
@@ -60,9 +60,10 @@ PROYECTOS DE ORIGEN Y ATRIBUCIÓN
    Repositorio:     https://github.com/dabestakoh/ReChord
    Licencia:        GNU General Public License v3.0 (GPL-3.0)
    Reutilizado:     Inspiración de diseño e interfaz de reproductor Vinyl,
-                    Picture Disc y Poster, controles circulares flotantes,
-                    Audio Path Banner, Audio Pipeline y conceptos de funciones
-                    audiófilas integradas en ReChord Audio Studio.
+                    Picture Disc y Poster, controles circulares flotantes y
+                    conceptos de funciones audiófilas integradas en ReChord
+                    Audio Studio. Audio Path, Audio Pipeline y Fidelity Score
+                    se retiraron en Elegant 14.0.8 conservando la atribución.
 
 5. BitChord
    Titular / Autor: Kushagra Singh (@kushagrasinghx) y colaboradores
@@ -84,5 +85,15 @@ PROYECTOS DE ORIGEN Y ATRIBUCIÓN
    Repositorio:     https://github.com/OreoMuncher45/Auris
    Licencia:        GNU General Public License v3.0 (GPL-3.0)
    Reutilizado:     Concepto e interfaz de Audio Fidelity UI y medidor
-                    Fidelity Score (0–100) adaptados en AudioPipelineDialog a
-                    través del linaje de ReChord.
+                    Fidelity Score (0–100), retirados en Elegant 14.0.8; se
+                    conserva la atribución del concepto a través del linaje de
+                    ReChord.
+
+8. Elegant Disc
+   Titular / Autor: DarwinSin (Darwin Pinargote Franco)
+   Repositorio:     https://github.com/darwinsin822/ElegantDisc
+   Licencia:        GNU General Public License v3.0 (GPL-3.0)
+   Reutilizado:     Tema Discman (disco con carátula giratoria, diez colores
+                    persistentes y controles dedicados), adaptado e integrado
+                    en Elegant 14.0.8 con pausa progresiva, RPM de Audio
+                    Studio y soporte de carátula local y streaming.

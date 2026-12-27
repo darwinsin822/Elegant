@@ -2,6 +2,30 @@
 
 Todos los cambios relevantes de **Elegant** se documentan en este archivo siguiendo el formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [14.0.8] - 2026-12-26
+
+### Added
+- Tema **Discman** portado desde ElegantDisc: disco con carátula giratoria, número de pista, controles dedicados, **pausa progresiva** con desaceleración del giro y **diez colores** persistentes seleccionables desde el selector de temas y Ajustes → Apariencia. El giro respeta el RPM de Audio Studio y usa la carátula embebida en archivos locales o la portada en streaming.
+- Ordenación de álbumes locales por **disco**, **número de pista**, **numeración del archivo** como respaldo y **título alfabético** al final; la reproducción y la búsqueda dentro del álbum conservan ese orden.
+- Limpieza de **canciones duplicadas** por carpeta desde el menú `⋮` de Música del dispositivo, conservando una copia de cada grupo.
+- Carátula embebida para pistas locales en el reproductor y en las vistas de Música del dispositivo.
+- Ajuste **Mantener pantalla encendida durante las letras** en Ajustes → Reproducción.
+
+### Changed
+- Retirados **Audio Pipeline**, **Audio Path** y **Fidelity Score**; se conservan ReChord Audio Studio, ecualizador, ReplayGain, bucle A-B, monitor de pistas y demás controles.
+- Se conserva el descargador heredado de ReChord (`ReChordLocalDownloader`, plantillas y ajustes de descarga).
+- Selector de temas y tonos de Discman accesible desde el reproductor; los skins Vinyl, Picture Disc, Poster y Clásico mantienen su comportamiento.
+
+## [14.0.7] - 2026-12-25
+
+### Added
+- Carátula embebida para pistas locales y fondo dinámico a partir de la portada en los skins.
+- Limpieza de archivos idénticos por carpeta conservando una copia de cada grupo.
+- Ajuste para mantener la pantalla encendida durante las letras.
+
+### Changed
+- Documentación de versión y notas de compilación actualizadas.
+
 ## [14.0.4] - 2026-12-15
 
 ### Added

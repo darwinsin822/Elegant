@@ -29,31 +29,13 @@ import com.metrolist.shared.ui.player.rechord.LookAheadTrackStatus
 import com.metrolist.shared.ui.player.rechord.MetroChordPlayerSkin
 import com.metrolist.shared.ui.player.rechord.ReChordStudioState
 import com.metrolist.shared.ui.player.rechord.VinylDiscFinish
-import com.metrolist.shared.ui.player.rechord.buildElegantPipelineInfo
 import com.metrolist.shared.ui.player.rechord.formatElegantTime
 import com.metrolist.shared.ui.player.rechord.resolveActiveLyric
 import kotlinx.coroutines.delay
 
 /**
- * Detects the active Linux audio subsystem label for the ReChord Audio Pipeline dialog.
- */
-private fun detectLinuxAudioServerLabel(): String {
-    val runtimeDir = System.getenv("XDG_RUNTIME_DIR").orEmpty()
-    val hasPipeWire =
-        runtimeDir.isNotBlank() && java.io.File(runtimeDir, "pipewire-0").exists()
-    val hasPulse =
-        System.getenv("PULSE_SERVER")?.isNotBlank() == true ||
-            (runtimeDir.isNotBlank() && java.io.File(runtimeDir, "pulse/native").exists())
-    return when {
-        hasPipeWire -> "PipeWire (Linux Mint)"
-        hasPulse -> "PulseAudio (Linux Mint)"
-        else -> "ALSA / Linux Audio"
-    }
-}
-
-/**
  * Desktop (Linux Mint Cinnamon / JVM) host connecting [ElegantNowPlayingScreen]
- * and the full ReChord suite (Vinyl, Picture Disc, Poster, Audio Studio & Audio Pipeline)
+ * and the full ReChord suite (Vinyl, Picture Disc, Poster, Audio Studio)
  * directly to [PlayerState] and [LyricsState] with live 100ms progress/lyrics sync.
  */
 @Composable
@@ -145,29 +127,6 @@ fun DesktopElegantPlayerHost(
             resolveActiveLyric(LyricsState.currentLyricsEntries, livePositionMs, LyricsState.currentLyricsOffsetMs)
         }
 
-    val audioServer = remember { detectLinuxAudioServerLabel() }
-    val isLocalFile = currentTrack?.id?.startsWith("local:") == true
-    val pipelineInfo =
-        remember(isLive, isLocalFile, audioServer) {
-            buildElegantPipelineInfo(
-                isLiveRadio = isLive,
-                isLocalFile = isLocalFile,
-                outputDeviceName = audioServer,
-                platformLabel = "Linux ($audioServer)",
-                decoderPrefix = "ffmpeg.linux",
-                outputFallbackLabel = audioServer,
-                streamBadge = "InnerTubeX · $audioServer",
-                localBadge = "FLAC Direct · $audioServer",
-                radioBadge = "Live Radio · $audioServer",
-                resamplerOverride =
-                    when {
-                        isLive -> "Live Stream · $audioServer"
-                        isLocalFile -> "Original rate · $audioServer"
-                        else -> "48 kHz Native · $audioServer"
-                    },
-            )
-        }
-
     val artistLine =
         remember(currentTrack?.artists) {
             currentTrack?.artists?.joinToString(", ") { it.name }.orEmpty()
@@ -199,7 +158,6 @@ fun DesktopElegantPlayerHost(
         activeWordIndex = lyricSnapshot.activeWordIndex,
         secondaryLyricLine = lyricSnapshot.secondaryText,
         automixStatus = automixStatus,
-        pipelineInfo = pipelineInfo,
         studioState = studioState,
         lookAheadTracks = lookAheadTracks,
         onUpdateStudioState = { studioState = it },

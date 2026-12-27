@@ -6,7 +6,6 @@
 package com.metrolist.shared.ui.player.rechord
 
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.Color
 
 // ── Feature 1: Vinyl Studio ──────────────────────────────────────────────────
 
@@ -27,53 +26,6 @@ data class VinylStudioConfig(
     val grooveIntensity: Float = 0.85f,  // 0.2f..1.0f
     val sheenIntensity: Float = 0.78f,   // 0.1f..1.0f
 )
-
-// ── Feature 3: Bit-Perfect & Real-Time Audio Path Mode ───────────────────────
-
-enum class AudioPathMode(
-    val badgeText: String,
-    val shortTag: String,
-    val accentColor: Color,
-    val explanation: String,
-) {
-    BIT_PERFECT(
-        badgeText = "BIT-PERFECT",
-        shortTag = "Bit-Perfect",
-        accentColor = Color(0xFF5FB4FF),
-        explanation = "Ruta directa sin remuestreo ni DSP destructivo",
-    ),
-    HI_RES_DIRECT(
-        badgeText = "HI-RES DIRECT",
-        shortTag = "Hi-Res Direct",
-        accentColor = Color(0xFFE8C882),
-        explanation = "Salida de alta precisión de 24/32-bit hacia el dispositivo",
-    ),
-    ORIGINAL_QUALITY(
-        badgeText = "ORIGINAL QUALITY",
-        shortTag = "Original",
-        accentColor = Color(0xFF7BE0AD),
-        explanation = "Flujo original preservado sin transcodificación adicional",
-    ),
-    ANDROID_MIXER(
-        badgeText = "ANDROID MIXER",
-        shortTag = "Mixer",
-        accentColor = Color(0xFFFFC16B),
-        explanation = "Procesado por el mezclador estándar de Android (48 kHz)",
-    ),
-}
-
-fun resolveAudioPathMode(
-    info: AudioPipelineInfo,
-    eqEnabled: Boolean,
-    usbDacMode: Boolean,
-): AudioPathMode =
-    when {
-        info.isLiveRadio -> AudioPathMode.ORIGINAL_QUALITY
-        usbDacMode && !eqEnabled -> AudioPathMode.BIT_PERFECT
-        info.isLossless && !eqEnabled -> AudioPathMode.HI_RES_DIRECT
-        info.sampleRateHz >= 48_000 && !eqEnabled -> AudioPathMode.ORIGINAL_QUALITY
-        else -> AudioPathMode.ANDROID_MIXER
-    }
 
 // ── Feature 4: 12-Band Audiophile Equalizer + Preamp + Limiter ───────────────
 

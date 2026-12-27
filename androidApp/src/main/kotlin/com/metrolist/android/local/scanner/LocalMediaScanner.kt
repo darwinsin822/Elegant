@@ -18,6 +18,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.net.toUri
@@ -26,6 +27,8 @@ import com.metrolist.android.local.model.LocalArtist
 import com.metrolist.android.local.model.LocalAudioTrack
 import com.metrolist.android.local.model.LocalFolder
 import com.metrolist.android.local.model.LocalScanResult
+import com.metrolist.android.local.model.albumPosition
+import com.metrolist.android.local.model.albumTrackOrder
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.local_folders
 import com.metrolist.shared.generated.resources.unknown_artist
@@ -174,7 +177,7 @@ object LocalMediaScanner {
             try {
                 val uri: Uri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
                 val projection =
-                    arrayOf(
+                    mutableListOf(
                         MediaStore.Audio.Media._ID,
                         MediaStore.Audio.Media.TITLE,
                         MediaStore.Audio.Media.ARTIST,
@@ -183,12 +186,17 @@ object LocalMediaScanner {
                         MediaStore.Audio.Media.DATA,
                         MediaStore.Audio.Media.DURATION,
                         MediaStore.Audio.Media.DATE_MODIFIED,
+                        MediaStore.Audio.Media.TRACK,
                     )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    projection.add(MediaStore.MediaColumns.DISC_NUMBER)
+                    projection.add(MediaStore.MediaColumns.CD_TRACK_NUMBER)
+                }
 
                 val selection = "${MediaStore.Audio.Media.DURATION} > 3000"
                 val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
 
-                resolver.query(uri, projection, selection, null, sortOrder)?.use { cursor ->
+                resolver.query(uri, projection.toTypedArray(), selection, null, sortOrder)?.use { cursor ->
                     val idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
                     val titleCol = cursor.getColumnIndex(MediaStore.Audio.Media.TITLE)
                     val artistCol = cursor.getColumnIndex(MediaStore.Audio.Media.ARTIST)
@@ -197,6 +205,14 @@ object LocalMediaScanner {
                     val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
                     val durationCol = cursor.getColumnIndex(MediaStore.Audio.Media.DURATION)
                     val dateModCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_MODIFIED)
+                    val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+                    val (discTagCol, trackTagCol) =
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            cursor.getColumnIndex(MediaStore.MediaColumns.DISC_NUMBER) to
+                                cursor.getColumnIndex(MediaStore.MediaColumns.CD_TRACK_NUMBER)
+                        } else {
+                            -1 to -1
+                        }
 
                     while (cursor.moveToNext()) {
                         val id = if (idCol >= 0) cursor.getLong(idCol) else -1L
@@ -249,6 +265,14 @@ object LocalMediaScanner {
                                 null
                             }
 
+                        val position =
+                            albumPosition(
+                                discTag = if (discTagCol >= 0) cursor.getString(discTagCol) else null,
+                                trackTag = if (trackTagCol >= 0) cursor.getString(trackTagCol) else null,
+                                fileName = file.nameWithoutExtension,
+                                title = cleanTitle,
+                                mediaStoreTrack = if (trackCol >= 0) cursor.getString(trackCol)?.toIntOrNull() ?: 0 else 0,
+                            )
                         seenPaths.add(path)
                         tracks.add(
                             LocalAudioTrack(
@@ -263,6 +287,8 @@ object LocalMediaScanner {
                                 folderPath = folderPath,
                                 dateModified = dateModified,
                                 albumArtUri = albumArtUri,
+                                discNumber = position.disc,
+                                trackNumber = position.track,
                             ),
                         )
                     }
@@ -341,7 +367,7 @@ object LocalMediaScanner {
                         title = first.album,
                         artist = first.artist,
                         albumArtUri = first.albumArtUri,
-                        tracks = albumTracks,
+                        tracks = albumTracks.sortedWith(albumTrackOrder),
                     )
                 }.sortedBy { it.title.lowercase() }
 
@@ -414,6 +440,8 @@ object LocalMediaScanner {
                     var artist = unknownArtistLabel
                     var album = dir.name
                     var durationMs = 0L
+                    var discTag: String? = null
+                    var trackTag: String? = null
 
                     try {
                         MediaMetadataRetriever().use { mmr ->
@@ -427,13 +455,17 @@ object LocalMediaScanner {
                             if (!metaArtist.isNullOrBlank()) artist = metaArtist.trim()
                             if (!metaAlbum.isNullOrBlank()) album = metaAlbum.trim()
                             if (!metaDur.isNullOrBlank()) durationMs = metaDur.toLongOrNull() ?: 0L
+                            discTag = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
+                            trackTag = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
                         }
                     } catch (_: Exception) {
                     }
 
+                    val position = albumPosition(discTag, trackTag, file.nameWithoutExtension, title)
                     tracks.add(
                         LocalAudioTrack(
                             id = file.hashCode().toLong(),
+                            indexedByMediaStore = false,
                             title = title,
                             artist = artist,
                             album = album,
@@ -444,6 +476,8 @@ object LocalMediaScanner {
                             folderPath = dir.absolutePath,
                             dateModified = file.lastModified() / 1000L,
                             albumArtUri = null,
+                            discNumber = position.disc,
+                            trackNumber = position.track,
                         ),
                     )
                 }

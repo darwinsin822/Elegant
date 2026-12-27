@@ -19,6 +19,8 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.metrolist.android.local.localArtwork
+import com.metrolist.android.local.scanner.LocalMediaScanner
 import com.metrolist.android.ui.player.CanvasCache
 import com.metrolist.android.ui.player.canvasCacheIdentity
 import com.metrolist.android.ui.player.prepareCanvasClips
@@ -45,11 +47,9 @@ import com.metrolist.shared.youtube.extraction.models.automaticVideoMaxHeight
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class AndroidPlayerPlatformServices(
     private val context: Context,
@@ -58,6 +58,9 @@ class AndroidPlayerPlatformServices(
 ) : PlayerPlatformServices {
     override val supportsCanvasPreloading = true
     override val artworkVisible = artworkUiVisible(context)
+
+    override suspend fun embeddedArtwork(song: SongItem): String? =
+        LocalMediaScanner.findTrackBySongId(song.id)?.let { localArtwork(context, it) }
 
     override fun onMemoryPressure(trim: () -> Unit) {
         context.registerComponentCallbacks(

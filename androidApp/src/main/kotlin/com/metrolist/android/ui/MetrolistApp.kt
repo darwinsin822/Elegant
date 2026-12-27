@@ -16,6 +16,7 @@ import android.content.res.Configuration
 import android.nfc.NfcAdapter
 import android.os.Build
 import android.provider.MediaStore
+import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.animateFloatAsState
@@ -1381,6 +1382,18 @@ fun MetrolistApp(
                     val isVideoModeActive by playerConnection.isVideoModeActive.collectAsState()
                     val isVideoViewerVisible by playerConnection.isVideoViewerVisible.collectAsState()
                     val activity = remember(context) { context.findActivity() }
+                    val lyricsAwake =
+                        Settings.shared.keepScreenOnDuringLyrics && hasMedia && isPlaying &&
+                            isPlayerExpanded && lyricsVisible && !isInPipMode
+                    LifecycleResumeEffect(activity, lyricsAwake) {
+                        val window = activity?.window
+                        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        val ownsFlag = lyricsAwake && window != null && (window.attributes.flags and flag) == 0
+                        if (ownsFlag) window?.addFlags(flag)
+                        onPauseOrDispose {
+                            if (ownsFlag) window?.clearFlags(flag)
+                        }
+                    }
                     val videoSize = videoPlayer?.videoSize
                     val hasVideo =
                         shouldShowMusicVideoSurface(

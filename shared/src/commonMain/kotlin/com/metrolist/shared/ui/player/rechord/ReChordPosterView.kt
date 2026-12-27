@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,7 +52,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.metrolist.shared.ui.components.images.AsyncImage
 import kotlin.math.roundToInt
 
 /**
@@ -115,12 +113,7 @@ fun ReChordPosterHeader(
                 .clip(curveShape)
                 .background(palette.backgroundTop),
         ) {
-            AsyncImage(
-                url = artworkUrl as? String,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
+            ReChordCover(artworkUrl as? String)
             // Subtle bottom atmospheric gradient so curved bar pops
             Box(
                 modifier = Modifier
