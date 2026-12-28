@@ -87,6 +87,10 @@ import com.metrolist.shared.constants.GitHubNTransformEnabledKey
 import com.metrolist.shared.constants.GlobalLyricsOffsetMsKey
 import com.metrolist.shared.constants.GridItemSizeKey
 import com.metrolist.shared.constants.HasNewUploadsKey
+import com.metrolist.shared.constants.HiFiActiveProfileKey
+import com.metrolist.shared.constants.HiFiConfigJsonKey
+import com.metrolist.shared.constants.HiFiEngineEnabledKey
+import com.metrolist.shared.constants.HiFiInitialSetupKey
 import com.metrolist.shared.constants.HiddenHomeItemsJsonKey
 import com.metrolist.shared.constants.HiddenHomeUndoHintShownKey
 import com.metrolist.shared.constants.HiddenLibraryUndoHintShownKey
@@ -198,6 +202,7 @@ import com.metrolist.shared.constants.VideoViewerVisibleKey
 import com.metrolist.shared.constants.VoiceSearchEnabledKey
 import com.metrolist.shared.constants.YouTubeCanvasModeKey
 import com.metrolist.shared.constants.YouTubeCanvasQualityKey
+import com.metrolist.shared.hifi.HiFiProfile
 import com.metrolist.shared.model.CollectionSort
 import com.metrolist.shared.model.LyricsProvider
 import com.metrolist.shared.model.PlaylistPickerSort
@@ -241,6 +246,8 @@ class Settings(
     }
 
     private fun migrateInitialSettings() {
+        // Remember the install cohort separately from explicit, portable audio preferences.
+        if (settings.keys.isEmpty()) settings.putInt(HiFiInitialSetupKey, 1)
         migrateLegacySettings(settings)
         migrateAnimatedArtworkCacheSettings(settings)
         settings.getFloatOrNull(SliderTrackThicknessDpKey)?.let { thickness ->
@@ -405,6 +412,9 @@ class Settings(
     var equalizerActiveProfileId by preference(EqualizerActiveProfileIdKey, "")
     var equalizerEnabled by preference(EqualizerEnabledKey, false)
     var audioBoostDb by preference(AudioBoostDbKey, 0f)
+    var hiFiEnabled by preference(HiFiEngineEnabledKey, settings.hasKey(HiFiInitialSetupKey))
+    var hiFiActiveProfile by preference(HiFiActiveProfileKey, HiFiProfile.BALANCED)
+    var hiFiConfigJson by preference(HiFiConfigJsonKey, "")
     var playerType by preference(PlayerType.MODERN)
     var miniPlayerType by preference(MiniPlayerType.EXPRESSIVE)
     var useRoundedRectPlayButton by preference(false)

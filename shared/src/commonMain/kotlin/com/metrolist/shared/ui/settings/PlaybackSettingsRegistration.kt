@@ -242,6 +242,14 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                     description = stringResource(Res.string.settings_equalizer_overview),
                 )
             }
+            if (SettingsPageId.HIFI in host.availablePages) {
+                navigation(
+                    "hifi",
+                    stringResource(Res.string.hifi_title),
+                    SettingsPageId.HIFI,
+                    description = stringResource(Res.string.hifi_overview),
+                )
+            }
             switch(
                 id = "crossfadeEnabled",
                 title = stringResource(Res.string.crossfade),

@@ -25,6 +25,7 @@ import java.nio.ByteBuffer
 @OptIn(UnstableApi::class)
 internal class EqualizerAudioProcessor(
     private val configuration: () -> EqualizerConfiguration = { EqualizerProfiles.configuration },
+    private val hiFi: HiFiAudioProcessor? = null,
 ) : BaseAudioProcessor() {
     constructor(outputBoostDb: () -> Float, activeProfile: () -> EqualizerProfile?) :
         this({ EqualizerConfiguration(activeProfile(), outputBoostDb().toDouble()) })
@@ -58,22 +59,31 @@ internal class EqualizerAudioProcessor(
         val eq = equalizer
         val current = configuration()
         eq?.update(current.profile)
+        val hasLegacyProcessing = current.profile != null || current.preampDb != 0.0
+        if (!hasLegacyProcessing && !AudioSpectrumMeter.hasConsumers.value) {
+            gainReductionDb = 0f
+            output.put(inputBuffer).flip()
+            return
+        }
         val boostDb = current.preampDb.coerceIn(MIN_AUDIO_PREAMP_DB, MAX_AUDIO_BOOST_DB)
         val count = size / 2
         if (samples.size < count) samples = ShortArray(count)
         // Media3 PCM buffers use native byte order, which the short views inherit.
         inputBuffer.asShortBuffer().get(samples, 0, count)
         inputBuffer.position(inputBuffer.limit())
-        if (eq != null) {
+        if (eq != null && hasLegacyProcessing) {
             eq.processPcm16(samples, count, boostDb)
+            gainReductionDb = eq.gainReductionDb.toFloat()
+        } else {
+            gainReductionDb = 0f
         }
-        gainReductionDb = eq?.gainReductionDb?.toFloat() ?: 0f
+        val reportedGainReductionDb = maxOf(gainReductionDb, hiFi?.gainReductionDb() ?: 0f)
         AudioSpectrumMeter.accept(
             samples,
             count,
             inputAudioFormat.channelCount,
             inputAudioFormat.sampleRate,
-            eq?.gainReductionDb?.toFloat() ?: 0f,
+            reportedGainReductionDb,
         )
         output.asShortBuffer().put(samples, 0, count)
         output.position(count * 2)

@@ -111,6 +111,7 @@ import com.metrolist.shared.ui.components.focusOutline
 import com.metrolist.shared.ui.components.singleLineMarquee
 import com.metrolist.shared.ui.equalizer.MetroEqScreen
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
+import com.metrolist.shared.ui.hifi.HiFiSettingsScreen
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.ExpressiveSelectionMenu
 import com.metrolist.shared.ui.menu.trackPressPosition
@@ -139,6 +140,8 @@ fun SharedSettingsScreen(
                         rememberProfilePicker = host.rememberMetroEqProfilePicker,
                         isAudioProcessingAvailable = host.isAudioProcessingAvailable,
                     )
+                } else if (page == SettingsPageId.HIFI) {
+                    HiFiSettingsScreen()
                 } else if (page == SettingsPageId.LYRICS_AI_SETUP) {
                     AiTranslationSetup(host.hostChoices[SettingsHostChoice.LYRICS_TARGET_LANGUAGE].orEmpty(), onBack)
                 } else {

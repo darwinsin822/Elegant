@@ -21,6 +21,9 @@ internal data class AudioOutputSignal(
     val initialRoute: Boolean = false,
     val a2dpAddress: String? = null,
     val pcmAccepted: Boolean = false,
+    val routeType: Int? = null,
+    val routeName: String? = null,
+    val deviceKey: String? = null,
 )
 
 internal data class AudioOutputRecoveryState(
@@ -34,6 +37,9 @@ internal data class AudioOutputRecoveryState(
     val sessionSuspect: Boolean = false,
     val pausedAtMs: Long? = null,
     val userRecoveryReason: String? = null,
+    val routeType: Int? = null,
+    val routeName: String? = null,
+    val deviceKey: String? = null,
 ) {
     fun cancelUserRecovery(): AudioOutputRecoveryState = copy(pausedAtMs = null, userRecoveryReason = null, a2dpNotPlayingSinceMs = null)
 }
@@ -77,6 +83,9 @@ internal fun decideAudioOutputRecovery(
                 bluetooth = signal.bluetooth,
                 pending = if (routeChanged) signal.bluetooth else session.pending,
                 attempted = if (routeChanged) false else session.attempted,
+                routeType = signal.routeType ?: session.routeType,
+                routeName = signal.routeName ?: session.routeName,
+                deviceKey = signal.deviceKey ?: session.deviceKey,
             )
         }
     val notPlayingSince =

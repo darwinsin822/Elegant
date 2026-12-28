@@ -23,6 +23,7 @@ const val MAX_AUDIO_BOOST_DB = 12.0
 class ParametricEqualizer(
     private val sampleRate: Int,
     private val channelCount: Int,
+    private val limiterEnabled: Boolean = true,
 ) {
     private var profile: EqualizerProfile? = null
 
@@ -126,6 +127,10 @@ class ParametricEqualizer(
         outputGainDb: Double = 0.0,
     ) {
         val outputGain = 10.0.pow(outputGainDb.coerceIn(MIN_AUDIO_PREAMP_DB, MAX_AUDIO_BOOST_DB) / 20.0)
+        if (!limiterEnabled && activeFilters.isEmpty() && preampGain == 1.0 && outputGain == 1.0) {
+            gainReductionDb = 0.0
+            return
+        }
         if (activeFilters.isEmpty() && preampGain == 1.0 && outputGain == 1.0) {
             var frameStart = 0
             var lastGain = 1.0
@@ -146,7 +151,11 @@ class ParametricEqualizer(
         if (processingBuffer.size < count) processingBuffer = DoubleArray(count)
         for (i in 0 until count) processingBuffer[i] = samples[i] / 32768.0
         filterBuffer(count)
-        limitFrames(count, outputGain)
+        if (limiterEnabled) {
+            limitFrames(count, outputGain)
+        } else {
+            applyOutputGain(count, outputGain)
+        }
         for (i in 0 until count) {
             val y = processingBuffer[i] * 32768.0
             samples[i] = y.coerceIn(-32768.0, 32767.0).roundToInt().toShort()
@@ -159,6 +168,21 @@ class ParametricEqualizer(
         outputGainDb: Double = 0.0,
     ) {
         val outputGain = 10.0.pow(outputGainDb.coerceIn(MIN_AUDIO_PREAMP_DB, MAX_AUDIO_BOOST_DB) / 20.0)
+        if (!limiterEnabled) {
+            if (activeFilters.isEmpty() && preampGain == 1.0 && outputGain == 1.0) {
+                gainReductionDb = 0.0
+                return
+            }
+            if (processingBuffer.size < count) processingBuffer = DoubleArray(count)
+            for (i in 0 until count) processingBuffer[i] = samples[i].toDouble()
+            filterBuffer(count)
+            if (outputGain != 1.0) {
+                for (i in 0 until count) processingBuffer[i] *= outputGain
+            }
+            for (i in 0 until count) samples[i] = processingBuffer[i].toFloat()
+            gainReductionDb = 0.0
+            return
+        }
         if (activeFilters.isEmpty() && preampGain == 1.0 && outputGain == 1.0) {
             var frameStart = 0
             var lastGain = 1.0
@@ -184,6 +208,16 @@ class ParametricEqualizer(
             val y = processingBuffer[i]
             samples[i] = y.coerceIn(-1.0, 1.0).toFloat()
         }
+    }
+
+    private fun applyOutputGain(
+        count: Int,
+        outputGain: Double,
+    ) {
+        if (outputGain != 1.0) {
+            for (i in 0 until count) processingBuffer[i] *= outputGain
+        }
+        gainReductionDb = 0.0
     }
 
     private fun filterBuffer(count: Int) {

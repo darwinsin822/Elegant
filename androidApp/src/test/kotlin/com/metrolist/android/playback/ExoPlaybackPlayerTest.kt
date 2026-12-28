@@ -29,6 +29,7 @@ import com.metrolist.innertubex.sabr.SabrProtocolException
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.deviceconnect.DcLocalPlaybackState
+import com.metrolist.shared.hifi.HiFiProfile
 import com.metrolist.shared.model.AlbumTiny
 import com.metrolist.shared.model.ArtistTiny
 import com.metrolist.shared.model.SearchResultPage
@@ -87,6 +88,7 @@ import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -99,6 +101,8 @@ class ExoPlaybackPlayerTest {
     @Before
     fun createPlayer() {
         Settings.replaceSharedForTest(Settings(MapSettings()))
+        // Legacy offload expectations apply with the Hi-Fi engine disabled; Hi-Fi behavior has dedicated tests.
+        Settings.shared.hiFiEnabled = false
         Dispatchers.setMain(UnconfinedTestDispatcher())
         player = ExoPlaybackPlayer(RuntimeEnvironment.getApplication())
     }
@@ -1640,11 +1644,14 @@ class ExoPlaybackPlayerTest {
         }
 
     private fun awaitPlaybackReady(native: ExoPlayer) {
-        for (attempt in 0 until 500) {
+        // Robolectric advances the main looper virtually, but Media3 loads the file on a real thread.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (System.nanoTime() < deadline && native.playerError == null) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
             if (native.playbackState == Player.STATE_READY && native.audioSessionId > 0) return
             Thread.sleep(1)
         }
+        native.playerError?.let { throw it }
         assertEquals(Player.STATE_READY, native.playbackState)
         assertTrue(native.audioSessionId > 0)
     }
@@ -1714,6 +1721,29 @@ class ExoPlaybackPlayerTest {
             selected,
             player.queueState.value.entries
                 .last(),
+        )
+    }
+
+    @Test
+    fun activeHiFiDspDisablesOffloadAndPureHiFiRestoresEligibility() {
+        val exo = underlyingPlayer()
+        ExoPlaybackPlayer::class.java
+            .getDeclaredField("currentResource")
+            .apply { isAccessible = true }
+            .set(player, PlaybackResource("song", "file:///downloaded-song", emptyMap(), null, null))
+        Settings.shared.hiFiEnabled = true
+        Settings.shared.hiFiActiveProfile = HiFiProfile.BALANCED
+        player.applyAudioPreferences()
+        assertEquals(
+            AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED,
+            exo.trackSelectionParameters.audioOffloadPreferences.audioOffloadMode,
+        )
+
+        Settings.shared.hiFiActiveProfile = HiFiProfile.PURE_HIFI
+        player.applyAudioPreferences()
+        assertEquals(
+            AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED,
+            exo.trackSelectionParameters.audioOffloadPreferences.audioOffloadMode,
         )
     }
 

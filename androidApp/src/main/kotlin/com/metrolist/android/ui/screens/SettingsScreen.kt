@@ -345,6 +345,7 @@ fun SettingsScreen(
             add(SettingsPageId.STORAGE)
             add(SettingsPageId.BACKUP_RESTORE)
             add(SettingsPageId.SOUNDIIZ_TRANSFER)
+            add(SettingsPageId.HIFI)
             add(SettingsPageId.UPDATES)
             if (BuildConfig.UPDATER_ENABLED) {
                 add(SettingsPageId.UPDATE_DETAILS)

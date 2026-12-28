@@ -62,7 +62,10 @@ import com.metrolist.innertubex.sabr.findSabrProtocolException
 import com.metrolist.shared.deviceconnect.DcLocalPlaybackState
 import com.metrolist.shared.deviceconnect.DeviceConnectControllerClock
 import com.metrolist.shared.equalizer.AudioSpectrumMeter
+import com.metrolist.shared.equalizer.EqualizerConfiguration
 import com.metrolist.shared.equalizer.EqualizerProfiles
+import com.metrolist.shared.hifi.HiFiEngine
+import com.metrolist.shared.hifi.HiFiRuntime
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.isLive
 import com.metrolist.shared.playback.MusicQueue
@@ -88,6 +91,7 @@ import com.metrolist.shared.playback.playbackFailureCategoryFromSabr
 import com.metrolist.shared.playback.playbackNormalizationGain
 import com.metrolist.shared.playback.playbackOutputGain
 import com.metrolist.shared.playback.songsShareAlbum
+import com.metrolist.shared.settings.LoudnessLevel
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTube
 import com.metrolist.shared.state.GlobalYouTubeRepository
@@ -372,6 +376,17 @@ internal fun shouldRecoverPlaybackAfterScreenOffFocusLoss(
         audioMode != AudioManager.MODE_RINGTONE &&
         !isCasting
 
+private data class PlaybackAudioPreferenceSnapshot(
+    val equalizer: EqualizerConfiguration,
+    val skipSilence: Boolean,
+    val crossfadeEnabled: Boolean,
+    val normalization: Boolean,
+    val loudnessLevel: LoudnessLevel,
+    val hiFiEnabled: Boolean,
+    val hiFiProfile: String,
+    val hiFiConfigJson: String,
+)
+
 @OptIn(ExperimentalSabrApi::class)
 class ExoPlaybackPlayer(
     context: Context,
@@ -529,6 +544,7 @@ class ExoPlaybackPlayer(
                         ) {
                             audioTrackConfigurations[player] = audioTrackConfig
                             if (player === exo) {
+                                refreshHiFiStatus()
                                 recordPlaybackState("Android AudioTrack initialized.")
                             } else {
                                 recordPlayerOutput(player, "AudioTrack initialized")
@@ -545,6 +561,7 @@ class ExoPlaybackPlayer(
                                 recordPlayerOutput(player, "AudioTrack released")
                             }
                             audioTrackConfigurations.remove(player)
+                            if (player === exo) refreshHiFiStatus()
                         }
                     },
                 )
@@ -755,6 +772,12 @@ class ExoPlaybackPlayer(
             ) {
                 if (source !== exo || player !== source || controllerClock != null) return
                 _wantsPlayback.value = player.playWhenReady
+                if (events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED) ||
+                    events.contains(Player.EVENT_TRACKS_CHANGED) ||
+                    events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)
+                ) {
+                    refreshHiFiStatus()
+                }
                 updateProgressState(reportSample = false)
             }
 
@@ -964,13 +987,20 @@ class ExoPlaybackPlayer(
     init {
         scope.launch {
             snapshotFlow {
-                Triple(
-                    EqualizerProfiles.configuration,
-                    Settings.shared.skipSilence to Settings.shared.crossfadeEnabled,
-                    Settings.shared.audioNormalization to Settings.shared.loudnessLevel,
+                PlaybackAudioPreferenceSnapshot(
+                    equalizer = EqualizerProfiles.configuration,
+                    skipSilence = Settings.shared.skipSilence,
+                    crossfadeEnabled = Settings.shared.crossfadeEnabled,
+                    normalization = Settings.shared.audioNormalization,
+                    loudnessLevel = Settings.shared.loudnessLevel,
+                    hiFiEnabled = Settings.shared.hiFiEnabled,
+                    hiFiProfile = Settings.shared.hiFiActiveProfile.name,
+                    hiFiConfigJson = Settings.shared.hiFiConfigJson,
                 )
             }.combine(AudioSpectrumMeter.hasConsumers) { _, _ -> Unit }
-                .collect { applyAudioPreferences() }
+                .collect {
+                    applyAudioPreferences()
+                }
         }
         attachPlayerListeners(exo)
         scope.launch {
@@ -1225,8 +1255,38 @@ class ExoPlaybackPlayer(
     }
 
     override fun applyAudioPreferences() {
+        HiFiEngine.refresh()
+        silenceSupport.values.forEach { it.prepareHiFi() }
         normalizationProcessors.values.forEach { it.refreshGain() }
         applyPlaybackGains()
+    }
+
+    private fun refreshHiFiStatus() {
+        val deviceKey = outputRecoveryState.deviceKey
+        if (HiFiEngine.setCurrentDevice(deviceKey)) {
+            silenceSupport.values.forEach { it.prepareHiFi() }
+            normalizationProcessors.values.forEach { it.refreshGain() }
+            updateOffloadPreferences(exo)
+        }
+        val dspSnapshot = HiFiEngine.dspSnapshot()
+        val routeType = outputRecoveryState.routeType
+        val routeName = outputRecoveryState.routeName
+        publishHiFiStatus(
+            HiFiStatusInputs(
+                resource = currentResource,
+                sourceFormat = exo.audioFormat,
+                audioTrackConfig = audioTrackConfigurations[exo],
+                routeType = routeType,
+                routeName = routeName,
+                deviceKey = deviceKey,
+                bluetooth = outputRecoveryState.bluetooth || hifiRouteFor(routeType).isBluetooth,
+                playerVolume = exo.volume,
+                speed = _playbackSpeed.value,
+                pitch = _playbackPitch.value,
+                crossfadeActive = nextStarted || nextPlayer?.isPlaying == true,
+                dspSnapshot = dspSnapshot,
+            ),
+        )
     }
 
     override fun setAudioOutputEnabled(enabled: Boolean) {
@@ -2064,7 +2124,12 @@ class ExoPlaybackPlayer(
             player === exo && normalizationGain != null &&
                 (nextPlaylistIndex == C.INDEX_UNSET || nextResource.normalizationGain() == 1f) &&
                 AudioOffloadEligibility(
-                    equalizer = EqualizerProfiles.configuration,
+                    equalizer =
+                        if (HiFiEngine.isLegacyEqualizerSuppressed()) {
+                            EqualizerConfiguration(null, 0.0)
+                        } else {
+                            EqualizerProfiles.configuration
+                        },
                     normalizationGain = normalizationGain,
                     skipSilence = Settings.shared.skipSilence,
                     speed = parameters.speed,
@@ -2073,6 +2138,7 @@ class ExoPlaybackPlayer(
                     meterActive = AudioSpectrumMeter.hasConsumers.value,
                     audioResourceAvailable = resource != null,
                     outputFailed = offloadFailed,
+                    hiFiDspActive = HiFiEngine.dspSnapshot().dspActive,
                 ).canOffload
         val mode =
             if (canOffload) AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED else AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
@@ -2124,6 +2190,7 @@ class ExoPlaybackPlayer(
                     nextTransitionGain,
                 )
         }
+        refreshHiFiStatus()
     }
 
     private fun PlaybackResource?.normalizationGain(): Float =
@@ -2398,6 +2465,7 @@ class ExoPlaybackPlayer(
         nextPlaybackReporter = null
         currentResource = resource
         _currentPlaybackResource.value = resource
+        refreshHiFiStatus()
         currentInstance = token.playerInstanceId
         playbackReporter = incomingReporter
         eofInstance = currentInstance
@@ -3410,6 +3478,8 @@ class ExoPlaybackPlayer(
                 a2dpStateChanged = a2dpStateChanged,
             )
         outputRecoveryState = decision.state
+        // Progress ticks also run recovery, but only a route sample carries new output metadata.
+        if (signal != null) refreshHiFiStatus()
         if (!decision.rebuild) return
         recordPlaybackState(
             "Android Bluetooth output recovery requested.",
@@ -3571,6 +3641,12 @@ class ExoPlaybackPlayer(
             val equalizer = EqualizerProfiles.configuration
             put("metroEqEnabled", (equalizer.profile != null).toString())
             put("metroEqPreampDb", equalizer.preampDb.toString())
+            val hifi = HiFiRuntime.state.value
+            put("hiFiProfile", hifi.activeProfile.name)
+            put("hiFiDspActive", hifi.dspActive.toString())
+            put("hiFiBitPerfectState", hifi.bitPerfect.state.name)
+            put("hiFiBitPerfectReason", hifi.bitPerfect.reason.name)
+            put("hiFiOutputRoute", hifi.output.route.name)
             put("appSessionEffects", "none; MetroEQ and normalization process PCM")
             put("externalSessionEffects", "requires AudioFlinger dump")
             try {
@@ -3992,7 +4068,8 @@ private fun buildDirectDataSourceFactory(
     return DefaultDataSource.Factory(
         context,
         StatusReportingHttpDataSourceFactory(
-            DefaultHttpDataSource.Factory()
+            DefaultHttpDataSource
+                .Factory()
                 .setAllowCrossProtocolRedirects(resource.profileId == "live_radio")
                 .setDefaultRequestProperties(resource.headers),
             onResponseStatus,

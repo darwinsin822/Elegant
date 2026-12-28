@@ -26,6 +26,9 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
+import com.metrolist.shared.equalizer.EqualizerConfiguration
+import com.metrolist.shared.equalizer.EqualizerProfiles
+import com.metrolist.shared.hifi.HiFiEngine
 import com.metrolist.shared.playback.InstantSilenceDetector
 import com.metrolist.shared.playback.PlaybackSeekSource
 import com.metrolist.shared.playback.instantSilenceSeekTarget
@@ -63,11 +66,28 @@ internal class SilenceSkippingSupport(
 
     @Volatile private var equalizer: EqualizerAudioProcessor? = null
 
+    @Volatile private var hiFiProcessor: HiFiAudioProcessor? = null
+
+    private val bypass = EqualizerConfiguration(null, 0.0)
+
+    @Volatile private var legacyConfiguration = legacyConfiguration()
+
+    private fun legacyConfiguration() = if (HiFiEngine.isLegacyEqualizerSuppressed()) bypass else EqualizerProfiles.configuration
+
+    fun prepareHiFi() {
+        legacyConfiguration = legacyConfiguration()
+        hiFiProcessor?.prepare()
+    }
+
     @Volatile
     var audioOutputDetails: Map<String, String> = emptyMap()
         private set
 
-    fun audioDiagnosticDetails(): Map<String, String> = positionDiagnostics + audioOutputDetails + equalizer?.diagnosticDetails().orEmpty()
+    fun audioDiagnosticDetails(): Map<String, String> =
+        positionDiagnostics +
+            audioOutputDetails +
+            equalizer?.diagnosticDetails().orEmpty() +
+            hiFiProcessor?.diagnosticDetails().orEmpty()
 
     val renderersFactory =
         object : DefaultRenderersFactory(context) {
@@ -76,11 +96,16 @@ internal class SilenceSkippingSupport(
                 enableFloatOutput: Boolean,
                 enableAudioOutputPlaybackParams: Boolean,
             ): AudioSink {
-                val equalizer = EqualizerAudioProcessor().also { this@SilenceSkippingSupport.equalizer = it }
+                val hiFi = HiFiAudioProcessor().also { this@SilenceSkippingSupport.hiFiProcessor = it }
+                val equalizer =
+                    EqualizerAudioProcessor(
+                        configuration = { legacyConfiguration },
+                        hiFi = hiFi,
+                    ).also { this@SilenceSkippingSupport.equalizer = it }
                 return pitchSafeAudioSink(
                     context,
                     enableAudioOutputPlaybackParams,
-                    playoutTracker.wrap(musicAudioProcessorChain(equalizer, *extraProcessors, detector)),
+                    playoutTracker.wrap(musicAudioProcessorChain(*extraProcessors, hiFi, equalizer, detector)),
                     outputProvider = {
                         playoutTracker.wrap(
                             audioPositionDiagnostics.wrap(

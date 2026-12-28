@@ -247,6 +247,9 @@ internal fun AudioDeviceInfo?.outputSignal(stalled: Boolean = false): AudioOutpu
             } else {
                 null
             },
+        routeType = this?.type,
+        routeName = this.hifiDisplayName(),
+        deviceKey = this.hifiDeviceKey(),
     )
 
 // These signals request diagnostics only. Neither proves that the endpoint is audible.

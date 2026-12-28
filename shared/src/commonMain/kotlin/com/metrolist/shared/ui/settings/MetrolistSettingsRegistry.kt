@@ -117,6 +117,16 @@ fun rememberMetrolistSettingsRegistry(
                         )
                     }
 
+                    SettingsPageId.HIFI -> {
+                        listOf(
+                            Res.string.hifi_title,
+                            Res.string.hifi_tagline,
+                            Res.string.hifi_profiles,
+                            Res.string.hifi_equalizer,
+                            Res.string.hifi_bit_perfect,
+                        )
+                    }
+
                     SettingsPageId.DEVTOOLS -> {
                         buildList {
                             if (host.platform != SettingsPlatform.IOS) add(Res.string.crash_logs)
@@ -167,6 +177,13 @@ fun rememberMetrolistSettingsRegistry(
         stringResource(Res.string.settings_equalizer_overview),
         MetrolistIcons.Outlined.BarChart,
         SettingsTone.PURPLE,
+    )
+    customPage(
+        SettingsPageId.HIFI,
+        stringResource(Res.string.hifi_title),
+        stringResource(Res.string.hifi_overview),
+        MetrolistIcons.Outlined.Headphones,
+        SettingsTone.GOLD,
     )
     customPage(
         SettingsPageId.ANDROID_AUTO,

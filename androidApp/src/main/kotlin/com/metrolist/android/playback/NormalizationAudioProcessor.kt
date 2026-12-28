@@ -13,6 +13,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
+import com.metrolist.shared.hifi.HiFiEngine
 import com.metrolist.shared.playback.normalizationBoostPcm16
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import java.nio.ByteBuffer
@@ -38,8 +39,16 @@ internal class NormalizationAudioProcessor(
 
     @Synchronized
     fun refreshGain() {
-        normalizationGain = gain(resource)
-        streamGain = if (streamResource == null || streamResource === resource) normalizationGain else gain(streamResource)
+        val suppressed = HiFiEngine.isNormalizationSuppressed()
+        normalizationGain = if (suppressed) 1f else gain(resource)
+        streamGain =
+            if (suppressed) {
+                1f
+            } else if (streamResource == null || streamResource === resource) {
+                normalizationGain
+            } else {
+                gain(streamResource)
+            }
     }
 
     @Synchronized
@@ -69,7 +78,7 @@ internal class NormalizationAudioProcessor(
         // An empty replaceOutputBuffer() can return the shared EMPTY_BUFFER that is also our input.
         if (!inputBuffer.hasRemaining()) return
         val output = replaceOutputBuffer(inputBuffer.remaining())
-        val gain = streamGain
+        val gain = if (HiFiEngine.isNormalizationSuppressed()) 1f else streamGain
         if (gain == 1f) {
             output.put(inputBuffer)
         } else {
