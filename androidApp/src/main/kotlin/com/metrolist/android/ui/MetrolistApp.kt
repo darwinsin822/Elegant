@@ -834,7 +834,7 @@ fun MetrolistApp(
             navigationState.topLevelRoute in topLevelScreens && currentRoute in topLevelScreens
 
         val useFloatingTopBar = Settings.shared.floatingTopBar && !hasDesktopCaption
-        val topAppBarScrollBehavior = appBarScrollBehavior()
+        val topAppBarScrollBehavior = appBarScrollBehavior(canScroll = { currentRoute != Screen.LocalMusic })
         val selectedRailFocusRequester = remember { FocusRequester() }
         val contentFocusRequester = remember { FocusRequester() }
 

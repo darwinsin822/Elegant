@@ -777,6 +777,27 @@ class PlayerConnection(
         shuffle: Boolean = false,
     ) = playPagedCollection(title, shuffle) { GlobalYouTubeRepository.instance.getAlbumPlaybackPage(albumId) }
 
+    internal fun playLocalQueue(
+        title: String,
+        index: Int,
+        shuffle: Boolean,
+        prepare: suspend CoroutineScope.() -> List<SongItem>,
+    ) {
+        cancelPlaylistRequest()
+        val generation = playlistRequestGeneration
+        playlistRequestJob =
+            scope.launch {
+                val songs = withContext(Dispatchers.Default, prepare)
+                if (generation != playlistRequestGeneration) return@launch
+                playlistRequestJob = null
+                if (shuffle) {
+                    shuffleQueue(songs, title, finite = true)
+                } else {
+                    playQueue(songs, index, title, finite = true)
+                }
+            }
+    }
+
     private fun playPagedCollection(
         title: String,
         shuffle: Boolean,
