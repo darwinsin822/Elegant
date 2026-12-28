@@ -22,6 +22,14 @@
 
 ---
 
+## En desarrollo · Elegant Hi-Fi Engine
+
+La descarga estable de arriba corresponde a v14.0.8. Para probar esta rama, compila el APK de depuración y abre **Ajustes → Reproducción → Elegant Hi-Fi Engine**. Puedes elegir entre seis perfiles por dispositivo y ajustar hasta diez bandas. **Pure Hi-Fi** omite el procesamiento del motor y la normalización, pero Android no confirma la transparencia de la señal en el DAC.
+
+En **Música del dispositivo**, la cabecera de la carpeta se mantiene fija. La búsqueda, el ordenamiento y la preparación de la cola local se ejecutan fuera del hilo de la interfaz.
+
+[Arquitectura](docs/hifi/HIFI_ARCHITECTURE.md) · [Compatibilidad de audio](docs/hifi/HIFI_COMPATIBILITY.md) · [Pruebas y mediciones](docs/hifi/HIFI_TEST_REPORT.md)
+
 ## Capturas
 
 <div align="center">
@@ -91,12 +99,17 @@
 
 ## Compilación desde el código fuente
 
-Requiere JDK 21 o posterior, Android SDK 37.1, NDK r30 y CMake 4.1.2:
+Requiere JDK 21, Android SDK 37.1, NDK r30 y CMake 4.1.2. En un clon nuevo de esta rama, prepara las revisiones usadas en la compilación de prueba. La base incluye `.gitmodules`, pero no registra los dos enlaces de submódulo en Git:
 
 ```bash
-git submodule update --init --recursive
-./gradlew :androidApp:assembleRelease --no-daemon --max-workers=1
+git clone https://github.com/MetrolistGroup/metroproto.git metroproto
+git -C metroproto checkout --detach c65557e90e90c23e62101e69bbdc98af9f6c7ce5
+git clone https://github.com/xiph/opus.git opusDecoder/src/main/jni/libopus
+git -C opusDecoder/src/main/jni/libopus checkout --detach 8d6e81ca73c0d9258400e13ba508a34f65f6fba6
+./gradlew :androidApp:assembleDebug --no-daemon --max-workers=1
 ```
+
+El APK de prueba se genera en `androidApp/build/outputs/apk/debug/androidApp-debug.apk` y se instala como `com.elegant.music.debug`. Para compilar la variante de distribución usa `:androidApp:assembleRelease`.
 
 Para actualizar una instalación existente, firma el APK con el mismo certificado. El APK de release usa `com.elegant.music` y excluye las ABIs x86/x86_64.
 

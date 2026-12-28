@@ -2,6 +2,21 @@
 
 Todos los cambios relevantes de **Elegant** se documentan en este archivo siguiendo el formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- **Elegant Hi-Fi Engine** (*Hear Every Detail*): motor DSP compartido en Float32 con ecualizador paramétrico de hasta 10 bandas, seis perfiles por dispositivo (`Pure Hi-Fi`, `Speaker Pro`, `Deep Bass`, `Studio Pro`, `Spatial Sound`, `Balanced`), compresor y escena espacial opcionales, limitador sin latencia, presets y restauración de valores por defecto.
+- Página **Elegant Hi-Fi Engine** en Ajustes → Reproducción con perfiles, ecualizador interactivo, visualizador espectral existente, estado real de fuente/salida, estado DSP y Bit-Perfect honesto (`CONFIRMED`, `NOT_VERIFIABLE`, `UNAVAILABLE`, `DSP_ACTIVE`).
+- Detección de dispositivo de salida y formato de fuente en Android, con estado Bit-Perfect independiente por dispositivo y bloqueo de offload cuando hay DSP activo.
+
+### Changed
+- La cadena Android aplica normalización → Hi-Fi → ecualizador heredado (omitido con Hi-Fi activo) y conserva el analizador espectral existente.
+- Instalaciones existentes conservan su cadena de audio previa (Hi-Fi desactivado por migración); las instalaciones nuevas inician con Hi-Fi activo y perfil Balanced.
+- Música local filtra, ordena y prepara la cola fuera del hilo de la interfaz. Una selección nueva cancela la preparación anterior.
+
+### Fixed
+- La barra superior de Música local permanece visible al desplazarse y el encabezado de carpeta ya no se desliza al entrar o salir.
+
 ## [14.0.8] - 2026-12-26
 
 ### Added

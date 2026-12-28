@@ -12,6 +12,16 @@ MetroEQ band gains and AutoEQ imports support -30 to +30 dB. The separate output
 
 Android's System equalizer opens the installed audio-effects panel for the current audio session. The primary player, preloads and ordinary stream replacements share one session ID, so system effects stay attached across track changes and crossfades. The session stays open until its last attached player releases. Bluetooth stuck-output recovery prepares a fresh ID and adopts it after a successful handoff, with one close and one open notification. A failed replacement leaves the current session unchanged. MetroEQ and normalization still process PCM separately for each player. Panel availability depends on the device and route. Changing hardware audio processing requires restart because the sink reads it at construction.
 
+## Elegant Hi-Fi Engine
+
+Elegant Hi-Fi Engine adds a shared Float32 DSP chain (`shared/src/commonMain/kotlin/com/metrolist/shared/hifi/`) for Android playback. It provides six profiles (`PURE_HIFI`, `SPEAKER_PRO`, `DEEP_BASS`, `STUDIO_PRO`, `SPATIAL_SOUND`, `BALANCED`), a parametric equalizer of up to 10 bands, optional compressor, mono-safe spatial widening, and a zero-latency limiter. Profiles are stored independently per output device key, with presets and per-profile overrides in `hiFiConfigJson`.
+
+On Android, `HiFiAudioProcessor` runs after `NormalizationAudioProcessor` and before the legacy MetroEQ `EqualizerAudioProcessor`. While Hi-Fi is enabled, the legacy MetroEQ processor is bypassed but still feeds `AudioSpectrumMeter` so the existing spectrum view and gain-reduction display keep working. Pure Hi-Fi bypasses the Hi-Fi DSP chain and forces normalization gain to unity; the processor copies PCM bytes untouched.
+
+Output offload is disabled while a Hi-Fi DSP profile is active. Media3 offload does not establish bit transparency. The Android adapter cannot confirm the signal at the DAC, so it never emits `CONFIRMED`. Active processing takes precedence (`DSP_ACTIVE`); lossy sources, Bluetooth or sample-rate mismatches are `UNAVAILABLE`. Otherwise the result is `NOT_VERIFIABLE`.
+
+The shared settings page is registered as `SettingsPageId.HIFI` under Playback. Opening it registers a meter consumer, which disables offload and can therefore change Bit-Perfect state to `NOT_VERIFIABLE` while the page is visible, matching existing offload eligibility behavior. Desktop and iOS do not apply the Hi-Fi DSP chain; both share the settings model and UI code. See [Hi-Fi architecture](hifi/HIFI_ARCHITECTURE.md), [compatibility](hifi/HIFI_COMPATIBILITY.md) and the [implementation plan](hifi/HIFI_IMPLEMENTATION_PLAN.md).
+
 ## Tempo and pitch
 
 Keep speed and pitch independent. Android uses the software path when pitch requires it. Desktop uses `AudioTempoProcessor`; iOS uses AVPlayer's spectral algorithm for speed and a tap-owned NewTimePitch unit for independent pitch.
@@ -28,7 +38,7 @@ Android Bluetooth recovery observes the actual AudioTrack route and available ou
 
 ## Meter
 
-The shared 18-band meter captures PCM only while the MetroEQ page requests it. Analysis runs outside the audio callback. Hiding the page stops capture and clears display state. Preserve stereo energy when combining channels.
+The shared 18-band meter captures PCM while MetroEQ or Hi-Fi requests it. Analysis runs outside the audio callback. Removing the last consumer stops capture and clears display state. Preserve stereo energy when combining channels.
 
 ## Verification
 
