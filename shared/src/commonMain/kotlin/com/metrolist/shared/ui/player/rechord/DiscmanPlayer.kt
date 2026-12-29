@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -87,10 +89,10 @@ import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.unknown_artist
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.player.LocalPlayerContentActive
-import kotlin.math.abs
-import kotlin.math.exp
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
+import kotlin.math.exp
 
 internal val MetroChordPlayerSkin.label: StringResource
     get() =
@@ -158,44 +160,41 @@ internal fun DiscmanPlayer(
         contentAlignment = Alignment.Center,
     ) {
         val wide = maxWidth > maxHeight && maxWidth >= 584.dp && maxHeight >= 248.dp
-        val deckWidth = if (wide) maxWidth * 0.49f else maxWidth
-        val deckHeight = if (wide) maxHeight else (maxHeight - 280.dp).coerceAtLeast(260.dp)
+        val compact = !wide && (maxHeight < 660.dp || maxWidth < 350.dp)
+        val deckWidth = if (wide) maxWidth * 0.49f else maxWidth - 32.dp
+        // Room for the skin button, the control panel and the gaps around the deck.
+        val deckHeight = if (wide) maxHeight else (maxHeight - 400.dp).coerceAtLeast(260.dp)
+        val viewportHeight = maxHeight
         val diameter = minOf(deckWidth, deckHeight, 620.dp)
-        val deck = @Composable {
-            Box(Modifier.size(deckWidth, diameter), contentAlignment = Alignment.Center) {
-                DiscmanDeck(diameter, light, artwork, playing, rpmDegreesPerSecond, elapsed, controls, onPrevious, onNext)
-                IconButton(
-                    onClick = onSkin,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 8.dp)
-                            .size(48.dp)
-                            .background(charcoal, CircleShape)
-                            .border(1.dp, light, CircleShape),
-                ) {
-                    Icon(MetrolistIcons.Outlined.Palette, stringResource(Res.string.elegant_player_skin), tint = light)
-                }
+        val skinButton = @Composable { modifier: Modifier ->
+            IconButton(
+                onClick = onSkin,
+                modifier = modifier.size(48.dp).background(charcoal, CircleShape).border(1.dp, light, CircleShape),
+            ) {
+                Icon(MetrolistIcons.Outlined.Palette, stringResource(Res.string.elegant_player_skin), tint = light)
             }
+        }
+        val deck = @Composable {
+            DiscmanDeck(diameter, light, artwork, playing, rpmDegreesPerSecond, elapsed, controls, onStudio, onMore)
         }
         val panel = @Composable {
             Column(
                 Modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = if (compact) 8.dp else 12.dp)
                     .background(Brush.verticalGradient(listOf(charcoal, Color.Black)), RoundedCornerShape(30.dp))
                     .border(1.dp, steel.copy(alpha = 0.45f), RoundedCornerShape(30.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(if (compact) 12.dp else 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(60.dp).clip(RoundedCornerShape(9.dp))) { ReChordCover(artwork) }
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Box(Modifier.size(if (compact) 56.dp else 64.dp).clip(RoundedCornerShape(12.dp))) { ReChordCover(artwork) }
+                    Column(Modifier.weight(1f).padding(horizontal = if (compact) 8.dp else 12.dp)) {
                         Text(
                             title,
                             color = Color.White,
-                            fontSize = 19.sp,
+                            fontSize = if (compact) 18.sp else 20.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -216,6 +215,7 @@ internal fun DiscmanPlayer(
                         )
                     }
                 }
+                Spacer(Modifier.height(8.dp))
                 Slider(
                     value = progress,
                     onValueChange = onSeek,
@@ -243,26 +243,32 @@ internal fun DiscmanPlayer(
                     DiscmanKey(MetrolistIcons.Rounded.SkipNext, Res.string.next, onNext)
                     DiscmanKey(MetrolistIcons.AutoMirrored.Filled.QueueMusic, Res.string.queue, onQueue)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    IconButton(onClick = onStudio) {
-                        Icon(MetrolistIcons.Outlined.Equalizer, stringResource(Res.string.discman_studio), tint = Color.White)
-                    }
-                    IconButton(onClick = onMore) {
-                        Icon(MetrolistIcons.Rounded.MoreVert, stringResource(Res.string.more_options), tint = Color.White)
-                    }
-                }
             }
         }
         if (wide) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                deck()
+                Box(Modifier.size(deckWidth, diameter), contentAlignment = Alignment.Center) {
+                    deck()
+                    skinButton(Modifier.align(Alignment.TopEnd).padding(end = 8.dp))
+                }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                     panel()
                 }
             }
         } else {
-            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                deck()
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = viewportHeight)
+                    .padding(top = if (compact) 0.dp else 8.dp, bottom = if (compact) 8.dp else 16.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.fillMaxWidth().padding(end = 16.dp), contentAlignment = Alignment.CenterEnd) {
+                    skinButton(Modifier)
+                }
+                Box(Modifier.padding(top = 4.dp, bottom = 24.dp)) { deck() }
                 panel()
             }
         }
@@ -282,8 +288,8 @@ private fun DiscmanDeck(
     rpmDegreesPerSecond: Float,
     elapsed: String,
     controls: DiscmanControls,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
+    onStudio: () -> Unit,
+    onMore: () -> Unit,
 ) {
     Box(
         Modifier.size(diameter).drawWithCache {
@@ -296,11 +302,11 @@ private fun DiscmanDeck(
                     0.77f to Color.Black,
                     1f to steel,
                 )
-            val lid = Brush.verticalGradient(listOf(steel, charcoal, Color.Black), endY = r * 0.43f)
+            val lid = Brush.verticalGradient(listOf(steel, charcoal, Color.Transparent), endY = r * 0.45f)
             val neon =
                 Brush.radialGradient(
                     0.64f to Color.Transparent,
-                    0.78f to light.copy(alpha = 0.6f),
+                    0.78f to light.copy(alpha = 0.35f),
                     1f to Color.Transparent,
                     radius = r * 0.84f,
                 )
@@ -310,7 +316,6 @@ private fun DiscmanDeck(
                 drawCircle(shell, r * 0.955f)
                 drawCircle(rim, r * 0.92f, style = Stroke(r * 0.006f))
                 drawArc(lid, 216f, 108f, false, Offset(r * 0.07f, r * 0.07f), size * 0.93f)
-                drawLine(Color.Black, Offset(r * 0.25f, r * 0.45f), Offset(r * 1.75f, r * 0.45f), r * 0.012f)
                 drawCircle(rim, r * 0.713f)
                 drawCircle(Color.Black, r * 0.699f)
                 drawCircle(neon, r * 0.84f)
@@ -355,8 +360,8 @@ private fun DiscmanDeck(
                 tint = if (controls.repeatMode == 0) Color.White else light,
             )
         }
-        Box(Modifier.offset(x, -y)) { DiscmanKey(MetrolistIcons.Rounded.SkipPrevious, Res.string.previous, onPrevious) }
-        Box(Modifier.offset(x, y)) { DiscmanKey(MetrolistIcons.Rounded.SkipNext, Res.string.next, onNext) }
+        Box(Modifier.offset(x, -y)) { DiscmanKey(MetrolistIcons.Outlined.Equalizer, Res.string.discman_studio, onStudio) }
+        Box(Modifier.offset(x, y)) { DiscmanKey(MetrolistIcons.Rounded.MoreVert, Res.string.more_options, onMore) }
         // The inset LCD scales with the shell; the panel below uses system text scaling.
         val lcdScale = (diameter.value / 340f).coerceAtMost(1.3f) / LocalDensity.current.fontScale
         Column(
