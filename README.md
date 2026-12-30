@@ -4,8 +4,8 @@
   <p><strong>Reproductor musical audiófilo para Android en Negro Obsidiana &amp; Dorado Champán con estética Vinyl/Poster/Discman, ReChord Audio Studio y gestión avanzada de música local.</strong></p>
 
   <p>
-    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.8/Elegant-v14.0.8.apk">
-      <img src="https://img.shields.io/badge/Descargar%20APK-v14.0.8%20(32.4%20MB)-E8C882?style=for-the-badge&logo=android&logoColor=090A0D&labelColor=090A0D" alt="Descargar Elegant v14.0.8 APK" />
+    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk">
+      <img src="https://img.shields.io/badge/Descargar%20APK-v14.0.5%20estable%20(30.4%20MB)-E8C882?style=for-the-badge&logo=android&logoColor=090A0D&labelColor=090A0D" alt="Descargar Elegant v14.0.5 estable APK" />
     </a>
     <a href="https://github.com/darwinsin822/Elegant/releases/latest">
       <img src="https://img.shields.io/github/v/release/darwinsin822/Elegant?style=for-the-badge&color=E8C882&labelColor=090A0D" alt="Último Release" />
@@ -16,7 +16,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.8/Elegant-v14.0.8.apk"><strong>⬇ Descarga directa · Elegant v14.0.8 APK (Android 7.0+ · ARM64 / ARMv7)</strong></a>
+    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk"><strong>⬇ Descarga directa · Elegant v14.0.5 estable APK (Android 7.0+ · ARM64 / ARMv7)</strong></a>
   </p>
 </div>
 
@@ -52,12 +52,14 @@
 
 ## Descarga
 
-- **[Descargar Elegant v14.0.8 APK](https://github.com/darwinsin822/Elegant/releases/download/v14.0.8/Elegant-v14.0.8.apk)** (32,4 MB · `Android 7.0+` · `ARM64 / ARMv7`)
-- **[Versiones anteriores en GitHub Releases](https://github.com/darwinsin822/Elegant/releases)**
-- **Paquete:** `com.elegant.music` (`versionCode 162`)
-- **SHA-256:** `6fc77b3a7e08e373025197c86e4a262e4acd887256fbe9a595cb50af7ef8407d`
+> **Versión estable recomendada: v14.0.5.** Las versiones 14.0.7 y 14.0.8 quedaron marcadas como prerelease por fallos conocidos de descargas, segundo plano y fluidez; no se recomiendan hasta la próxima versión reparada.
 
-## Novedades de la versión 14.0.8
+- **[Descargar Elegant v14.0.5 estable APK](https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk)** (30,4 MB · `Android 7.0+` · `ARM64 / ARMv7`)
+- **[Versiones anteriores en GitHub Releases](https://github.com/darwinsin822/Elegant/releases)**
+- **Paquete:** `com.elegant.music` (`versionCode 159`)
+- **SHA-256:** `bf3136652adf8befc4a790cff5905c58c3049dfdf36bd2a7b91617aac5613403`
+
+## Novedades en corrección (14.0.8, prerelease)
 
 - **Discman:** nuevo tema con disco y carátula giratoria, pausa progresiva, número de pista, controles dedicados y diez colores persistentes. El giro sigue el RPM de Audio Studio; la carátula funciona con archivos locales y streaming.
 - **Orden de álbumes locales:** las pistas se ordenan por disco, número de pista, numeración del archivo como respaldo y título alfabético al final; la reproducción respeta ese orden.
