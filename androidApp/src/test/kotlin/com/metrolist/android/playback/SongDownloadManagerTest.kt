@@ -6,6 +6,9 @@ import android.content.ComponentName
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.res.Resources
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import com.metrolist.android.db.QueryCallbackDriver
@@ -427,8 +430,14 @@ class SongDownloadManagerTest {
         assertFalse(shouldAutoRetryDownloadFailure(0, DownloadFailureCode.STORAGE_ACCESS))
     }
 
-    private fun notificationContext() =
-        object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+    private fun notificationContext(): ContextWrapper {
+        val app = RuntimeEnvironment.getApplication()
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        return object : ContextWrapper(app) {
             @Suppress("DEPRECATION")
             private val labels =
                 object : Resources(baseContext.assets, baseContext.resources.displayMetrics, baseContext.resources.configuration) {
@@ -448,4 +457,5 @@ class SongDownloadManagerTest {
 
             override fun getResources(): Resources = labels
         }
+    }
 }

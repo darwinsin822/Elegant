@@ -62,6 +62,6 @@ class AppUpdatePrereleaseRegressionTest {
     }
 
     private companion object {
-        const val CACHE_SOURCE = "github-releases-metrospot-v1"
+        const val CACHE_SOURCE = "github-releases-elegant-v1"
     }
 }

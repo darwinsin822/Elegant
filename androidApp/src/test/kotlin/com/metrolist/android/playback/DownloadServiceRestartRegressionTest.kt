@@ -5,6 +5,10 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Resources
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import androidx.room3.Room
 import com.metrolist.android.App
 import com.metrolist.android.db.QueryCallbackDriver
@@ -203,8 +207,14 @@ class DownloadServiceRestartRegressionTest {
         }
     }
 
-    private fun notificationContext() =
-        object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+    private fun notificationContext(): ContextWrapper {
+        val app = RuntimeEnvironment.getApplication()
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+        return object : ContextWrapper(app) {
             @Suppress("DEPRECATION")
             private val labels =
                 object : Resources(baseContext.assets, baseContext.resources.displayMetrics, baseContext.resources.configuration) {
@@ -224,4 +234,5 @@ class DownloadServiceRestartRegressionTest {
 
             override fun getResources(): Resources = labels
         }
+    }
 }
