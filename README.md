@@ -4,8 +4,8 @@
   <p><strong>Reproductor musical audiófilo para Android en Negro Obsidiana &amp; Dorado Champán con estética Vinyl/Poster, Audio Pipeline en vivo y ReChord Audio Studio.</strong></p>
 
   <p>
-    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk">
-      <img src="https://img.shields.io/badge/Descargar%20APK-v14.0.5%20(30.3%20MB)-E8C882?style=for-the-badge&logo=android&logoColor=090A0D&labelColor=090A0D" alt="Descargar Elegant v14.0.5 APK" />
+    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.9/Elegant-v14.0.9.apk">
+      <img src="https://img.shields.io/badge/Descargar%20APK-v14.0.9%20(30.4%20MB)-E8C882?style=for-the-badge&logo=android&logoColor=090A0D&labelColor=090A0D" alt="Descargar Elegant v14.0.9 APK" />
     </a>
     <a href="https://github.com/darwinsin822/Elegant/releases/latest">
       <img src="https://img.shields.io/github/v/release/darwinsin822/Elegant?style=for-the-badge&color=E8C882&labelColor=090A0D" alt="Último Release" />
@@ -16,7 +16,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk"><strong>⬇ Descarga directa · Elegant v14.0.5 APK (Android 7.0+ · ARM64 / ARMv7)</strong></a>
+    <a href="https://github.com/darwinsin822/Elegant/releases/download/v14.0.9/Elegant-v14.0.9.apk"><strong>⬇ Descarga directa · Elegant v14.0.9 APK (Android 7.0+ · ARM64 / ARMv7)</strong></a>
   </p>
 </div>
 
@@ -57,10 +57,10 @@
 
 ## Descarga
 
-- **[Descargar Elegant v14.0.5 APK](https://github.com/darwinsin822/Elegant/releases/download/v14.0.5/Elegant-v14.0.5.apk)** (`30.3 MB` · `Android 7.0+` · `ARM64 / ARMv7`)
+- **[Descargar Elegant v14.0.9 APK](https://github.com/darwinsin822/Elegant/releases/download/v14.0.9/Elegant-v14.0.9.apk)** (`30.4 MB` · `Android 7.0+` · `ARM64 / ARMv7`)
 - **Página de Releases:** [github.com/darwinsin822/Elegant/releases/latest](https://github.com/darwinsin822/Elegant/releases/latest)
-- **Paquete:** `com.elegant.music` (`versionCode 159`)
-- **SHA-256:** `bf3136652adf8befc4a790cff5905c58c3049dfdf36bd2a7b91617aac5613403`
+- **Paquete:** `com.elegant.music` (`versionCode 163`)
+- **SHA-256:** `4109c879188adad9767417401f1bbd06adbde500bee09a4760e4144e5097a348`
 
 ---
 
