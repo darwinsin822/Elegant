@@ -2073,6 +2073,7 @@ class ExoPlaybackPlayer(
                     meterActive = AudioSpectrumMeter.hasConsumers.value,
                     audioResourceAvailable = resource != null,
                     outputFailed = offloadFailed,
+                    isNetworkStream = resource?.networkUrl != null,
                 ).canOffload
         val mode =
             if (canOffload) AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED else AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED

@@ -19,10 +19,11 @@ internal data class AudioOffloadEligibility(
     val meterActive: Boolean,
     val audioResourceAvailable: Boolean,
     val outputFailed: Boolean = false,
+    val isNetworkStream: Boolean = false,
 ) {
     val canOffload: Boolean
         get() =
-            audioResourceAvailable && !outputFailed &&
+            audioResourceAvailable && !outputFailed && !isNetworkStream &&
                 equalizer.isIdentity &&
                 normalizationGain == 1f &&
                 !skipSilence &&

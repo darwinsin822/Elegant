@@ -53,6 +53,7 @@ class AudioOffloadEligibilityTest {
                 eligible.copy(meterActive = true),
                 eligible.copy(audioResourceAvailable = false),
                 eligible.copy(outputFailed = true),
+                eligible.copy(isNetworkStream = true),
                 eligible.copy(equalizer = EqualizerConfiguration(flatProfile, 1.0)),
                 eligible.copy(equalizer = EqualizerConfiguration(flatProfile.copy(preamp = -1.0), 0.0)),
                 eligible.copy(equalizer = EqualizerConfiguration(flatProfile.copy(bands = listOf(ParametricEqBand(1_000.0, 1.0))), 0.0)),
