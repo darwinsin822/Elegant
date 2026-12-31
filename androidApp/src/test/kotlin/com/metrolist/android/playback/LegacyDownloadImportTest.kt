@@ -212,8 +212,9 @@ class LegacyDownloadImportTest {
             assertEquals(KIND_DOWNLOAD, imported.kind)
             assertEquals(date - 1000, imported.cachedAt)
             assertTrue(manager.isDownloaded(imported.songId))
-            val resource =
-                checkNotNull(manager.getCachedPlaybackResource(checkNotNull(database.dao().song(imported.songId).first()).toSongItem()))
+            assertNull(manager.getCachedPlaybackResource(checkNotNull(database.dao().song(imported.songId).first()).toSongItem()))
+            val cachedSong = checkNotNull(database.dao().song("cached-0").first()).toSongItem()
+            val resource = checkNotNull(manager.getCachedPlaybackResource(cachedSong))
             assertTrue(resource.url.startsWith("legacy-audio:"))
             assertEquals(audio.size.toLong(), resource.contentLengthBytes)
             before.forEach { (file, bytes) -> assertArrayEquals(file.path, bytes, file.readBytes()) }

@@ -120,7 +120,7 @@ fun FullscreenPlayerView(
     val currentTrack = PlayerState.currentTrack
     val isPlaying = PlayerState.isPlaying
     var activeSkin by remember { mutableStateOf(MetroChordPlayerSkin.VINYL) }
-    var activeVinylFinish by remember { mutableStateOf(VinylDiscFinish.GOLD) }
+    var activeVinylFinish by remember { mutableStateOf(VinylDiscFinish.MATTE_BLACK) }
     var showSkinPicker by remember { mutableStateOf(false) }
     val fullscreenFocusRequester = remember { FocusRequester() }
     LaunchedEffect(PlayerState.isExpanded) {

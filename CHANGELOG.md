@@ -2,6 +2,18 @@
 
 Todos los cambios relevantes de **Elegant** se documentan en este archivo siguiendo el formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
+## [1.1.0] - 2026-12-31
+
+La numeración visible se reinicia en 1.1.0. El paquete `com.elegant.music` pasa de `versionCode 163` a `164`. Para actualizar desde Elegant 14.0.9, instala el APK manualmente sobre la aplicación existente, sin desinstalarla. Elegant Disc (`com.elegant.disc`) sigue siendo otra instalación.
+
+### Added
+- La base de [Elegant Disc 1.1.0](https://github.com/darwinsin822/ElegantDisc/tree/fd1363cc566572e50e4c5a7ab2b846afb26d5212) incorpora la biblioteca local de Elegant. Música local y Descargas se pueden mostrar, ocultar y elegir como pantalla inicial de forma independiente.
+- Las pistas locales usan sus carátulas embebidas cuando están disponibles. La cabecera de la carpeta permanece visible al desplazarse y la preparación de la cola se realiza fuera del hilo de la interfaz.
+
+### Changed
+- Las nuevas descargas se guardan cifradas dentro de la aplicación. Los archivos de música del usuario se leen por separado con permiso de Android.
+- Se conserva la corrección de reproducción por red de 14.0.9. El actualizador comprueba los APK de la nueva serie y descarta los paquetes anteriores con numeración 14.x.
+
 ## [14.0.8] - 2026-12-26
 
 ### Added

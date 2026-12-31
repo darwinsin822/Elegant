@@ -63,7 +63,7 @@ import com.metrolist.shared.constants.DevtoolsBenchmarkClientsKey
 import com.metrolist.shared.constants.DevtoolsPlaybackClientKey
 import com.metrolist.shared.constants.DevtoolsUnlockedKey
 import com.metrolist.shared.constants.DisableAnimatedArtworkOnMobileDataKey
-import com.metrolist.shared.constants.DiscmanLightKey
+import com.metrolist.shared.constants.DiscmanAccentKey
 import com.metrolist.shared.constants.DiscordPendingAuthSessionKey
 import com.metrolist.shared.constants.DownloadQueueJsonKey
 import com.metrolist.shared.constants.DownloadedCollectionSortDirectionKey
@@ -147,9 +147,6 @@ import com.metrolist.shared.constants.PlaybackSpeedKey
 import com.metrolist.shared.constants.PlayerConfigRemoteEtagKey
 import com.metrolist.shared.constants.PlayerConfigRemoteSourceUrlKey
 import com.metrolist.shared.constants.PlaylistCollectionSortingsKey
-import com.metrolist.shared.constants.RadioSortModeKey
-import com.metrolist.shared.constants.RecentRadioStationsKey
-import com.metrolist.shared.constants.SavedRadioStationsKey
 import com.metrolist.shared.constants.PlaylistEditLockKey
 import com.metrolist.shared.constants.PlaylistPickerSortDirectionKey
 import com.metrolist.shared.constants.PlaylistPickerSortKey
@@ -157,9 +154,13 @@ import com.metrolist.shared.constants.PlaylistSongSortingsKey
 import com.metrolist.shared.constants.PreferWordSyncedLyricsKey
 import com.metrolist.shared.constants.PromptContinuePlaybackKey
 import com.metrolist.shared.constants.QueuedYouTubeHistoryJsonKey
+import com.metrolist.shared.constants.RadioSortModeKey
 import com.metrolist.shared.constants.RecentPlayedSearchSongsJsonKey
+import com.metrolist.shared.constants.RecentRadioStationsKey
+import com.metrolist.shared.constants.SavedRadioStationsKey
 import com.metrolist.shared.constants.SeekDurationSecondsKey
 import com.metrolist.shared.constants.SentryEnabledKey
+import com.metrolist.shared.constants.ShowBottomNavDownloadsKey
 import com.metrolist.shared.constants.ShowBottomNavHomeKey
 import com.metrolist.shared.constants.ShowBottomNavLibraryKey
 import com.metrolist.shared.constants.ShowBottomNavLocalMusicKey
@@ -204,8 +205,6 @@ import com.metrolist.shared.model.PlaylistPickerSort
 import com.metrolist.shared.model.PlaylistSongSort
 import com.metrolist.shared.model.SortDirection
 import com.metrolist.shared.playback.SleepTimerDefaults
-import com.metrolist.shared.ui.player.rechord.DiscmanLight
-import com.metrolist.shared.ui.player.rechord.MetroChordPlayerSkin
 import com.metrolist.shared.ui.theme.BrandTheme
 import com.metrolist.shared.youtube.playback.PlaybackNetworkState
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
@@ -327,7 +326,7 @@ class Settings(
     var materialYouEnabled by preference(true)
     var uiEnhancements by preference(true)
     var dynamicTheme by preference(true)
-    var themeMode by preference(ThemeMode.AUTO)
+    var themeMode by preference(ThemeMode.DARK)
     var brandTheme by preference(BrandTheme.METRO)
     var brandThemePersistent by preference(true)
     var autoPureBlack by preference(AutoPureBlackKey, false)
@@ -374,8 +373,6 @@ class Settings(
     val isPlayerCastButtonVisible: Boolean
         get() = castEnabled && showPlayerCastButton
     var playerBackgroundStyle by preference(PlayerBackgroundStyle.SOLID)
-    var elegantPlayerSkin by preference(ElegantPlayerSkinKey, MetroChordPlayerSkin.VINYL)
-    var discmanLight by preference(DiscmanLightKey, DiscmanLight.ORANGE)
     var sliderStyle by preference(SliderStyle.DEFAULT)
     var sliderTrackThicknessDp by preference(SliderTrackThicknessDpKey, 5f)
     var playbackSpeed by preference(PlaybackSpeedKey, 1f)
@@ -461,6 +458,7 @@ class Settings(
     var skipSilence by preference(false)
     var skipSilenceInstant by preference(false)
     var keepPausedOnSongChange by preference(KeepPausedOnSongChangeKey, false)
+    var keepScreenOnDuringLyrics by preference(KeepScreenOnDuringLyricsKey, false)
     var autoSkipNextOnError by preference(false)
     var seekExtraSeconds by preference(false)
     var seekDurationSeconds by preference(SeekDurationSecondsKey, 10)
@@ -585,6 +583,9 @@ class Settings(
     var showBottomNavHome by preference(ShowBottomNavHomeKey, true)
     var showBottomNavSearch by preference(ShowBottomNavSearchKey, true)
     var showBottomNavLibrary by preference(ShowBottomNavLibraryKey, true)
+    var discmanAccent by preference(DiscmanAccentKey, 0)
+    var elegantPlayerSkin by preference(ElegantPlayerSkinKey, "DISCMAN")
+    var showBottomNavDownloads by preference(ShowBottomNavDownloadsKey, true)
     var showBottomNavLocalMusic by preference(ShowBottomNavLocalMusicKey, true)
     var speedDialArtworkRefreshTimes by blobPreference(SpeedDialArtworkRefreshTimesKey)
     var speedDialSurprisePinned by preference(SpeedDialSurprisePinnedKey, false)
@@ -596,7 +597,7 @@ class Settings(
     var showCachedPlaylist by preference(true)
 
     var songCacheEnabled by preference(false)
-    var maxSongCacheSize by preference(1024)
+    var maxSongCacheSize by preference(0)
     var maxImageCacheSize by preference(512)
     var audioCacheLocation by preference("INTERNAL")
     var downloadLocation by preference("INTERNAL")
@@ -630,7 +631,6 @@ class Settings(
     var sentryEnabled by preference(SentryEnabledKey, false)
     var blockScreenshots by preference(false)
     var keepScreenOnMode by preference(KeepScreenOnMode.NEVER)
-    var keepScreenOnDuringLyrics by preference(KeepScreenOnDuringLyricsKey, false)
     var enableDiscordIntegration by preference(false)
     var discordRpcShowArtistIcon by preference(true)
     var discordAdvancedMode by preference(false)

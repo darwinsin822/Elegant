@@ -13,9 +13,11 @@ import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.SongLikeState
 import com.russhwolf.settings.MapSettings
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -37,6 +39,35 @@ import java.lang.reflect.Proxy
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, application = Application::class, sdk = [33])
 class PlayerConnectionStartupTest {
+    @Test
+    fun newerLocalQueueCancelsPreparationOfPreviousSelection() =
+        runBlocking {
+            val previousSettings = Settings.sharedOverrideForTest()
+            Settings.replaceSharedForTest(Settings(MapSettings()))
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                val connection = PlayerConnection(BindingContext(), scope)
+                val started = CompletableDeferred<Unit>()
+                val cancelled = CompletableDeferred<Unit>()
+                connection.playLocalQueue("first", 0, false) {
+                    try {
+                        started.complete(Unit)
+                        awaitCancellation()
+                    } finally {
+                        cancelled.complete(Unit)
+                    }
+                }
+                withTimeout(5_000) {
+                    started.await()
+                    connection.playLocalQueue("next", 0, true) { awaitCancellation() }
+                    cancelled.await()
+                }
+            } finally {
+                scope.cancel()
+                Settings.replaceSharedForTest(previousSettings)
+            }
+        }
+
     @Test
     fun serviceShutdownReleasesTheBindingAndTheNextCommandCanBindAgain() {
         val previousSettings = Settings.sharedOverrideForTest()

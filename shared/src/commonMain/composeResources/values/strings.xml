@@ -974,7 +974,10 @@
     <!-- Translators: Supporting text beneath the brand theme selector. -->
     <string name="appearance_brand_theme_description">Fixed color palettes inspired by other music apps. Metro keeps the current dynamic colors.</string>
     <!-- Translators: Brand theme option that keeps the current Metro appearance. -->
-    <string name="brand_theme_metro">Elegant (Obsidian &amp; Gold)</string>
+    <string name="brand_theme_metro">Elegant (Obsidian &amp; Violet)</string>
+    <string name="brand_theme_obsidian_gold">Obsidian Gold</string>
+    <string name="elegant_keep_brand_theme">Keep brand theme</string>
+    <string name="elegant_keep_brand_theme_summary">Keep the selected palette across restarts instead of using dynamic colors.</string>
     <!-- Translators: Brand theme option with a Spotify-inspired color palette. No logo or trademark is used. -->
     <string name="brand_theme_spotify">Spotify style</string>
     <!-- Translators: Brand theme option with a Deezer-inspired color palette. No logo or trademark is used. -->
@@ -5650,7 +5653,7 @@
     <string name="elegant_skin_vinyl">Classic vinyl</string>
     <string name="elegant_skin_picture">Picture disc</string>
     <string name="elegant_skin_poster">Lyrics poster</string>
-    <string name="discman">Discman</string>
+    <string name="discman_name" translatable="false">Discman</string>
     <string name="discman_color">Discman color</string>
     <string name="discman_color_cyan">Electric cyan</string>
     <string name="discman_color_violet">Ultraviolet</string>

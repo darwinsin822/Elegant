@@ -100,7 +100,7 @@ class DownloadedArtworkTest {
                         .body(audio.toResponseBody())
                         .build()
                 }.build()
-        manager = AudioCacheManager(context, database, client)
+        manager = AudioCacheManager(context, database, client) { testVaultKey }
     }
 
     @After
@@ -136,7 +136,7 @@ class DownloadedArtworkTest {
             manager.downloadSong(song, resource(song))
             assertEquals(1, audioRequests)
             assertEquals(1, imageRequests)
-            assertArrayEquals(audio, File(database.dao().cachedAudio(song.id)!!.filePath).readBytes())
+            assertArrayEquals(audio, File(database.dao().cachedAudio(song.id)!!.filePath).readDownload(song.id))
             assertTrue(artwork.file(url).length() > 0)
             loader.diskCache?.clear()
             loader.memoryCache?.clear()

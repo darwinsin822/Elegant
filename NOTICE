@@ -3,12 +3,12 @@ NOTICE — Elegant (Android Music Player)
 ================================================================================
 
 Proyecto:            Elegant
-Versión:             14.0.8 (versionCode 162)
+Versión:             1.1.0 (versionCode 164)
 Paquete Android:     com.elegant.music
 Titular actual:      DarwinSin (Darwin Pinargote Franco)
 Repositorio:         https://github.com/darwinsin822/Elegant
 Licencia:            GNU General Public License v3.0 (GPL-3.0)
-Última actualización: 2026-12-26
+Última actualización: 2026-12-31
 
 --------------------------------------------------------------------------------
 DECLARACIÓN DE TRABAJO DERIVADO Y LICENCIA
@@ -92,6 +92,10 @@ PROYECTOS DE ORIGEN Y ATRIBUCIÓN
 8. Elegant Disc
    Titular / Autor: DarwinSin (Darwin Pinargote Franco)
    Repositorio:     https://github.com/darwinsin822/ElegantDisc
+   Base de 1.1.0:   fd1363cc566572e50e4c5a7ab2b846afb26d5212 (v1.1.0).
+                    Incluye el reproductor, los temas y las descargas privadas
+                    cifradas. Elegant añade el módulo local y conserva su
+                    identificador de aplicación com.elegant.music.
    Licencia:        GNU General Public License v3.0 (GPL-3.0)
    Reutilizado:     Tema Discman (disco con carátula giratoria, diez colores
                     persistentes y controles dedicados), adaptado e integrado

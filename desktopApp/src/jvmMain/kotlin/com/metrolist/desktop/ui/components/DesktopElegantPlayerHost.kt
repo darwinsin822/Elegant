@@ -132,19 +132,10 @@ fun DesktopElegantPlayerHost(
             currentTrack?.artists?.joinToString(", ") { it.name }.orEmpty()
         }
 
-    val remainingSec = ((durationMs - livePositionMs).coerceAtLeast(0L) / 1000L).toInt()
-    val automixStatus =
-        when {
-            isLive -> "Radio en vivo · Elegant Audio Engine"
-            durationMs > 0L && remainingSec in 1..20 -> "Automix · crossfading in $remainingSec s"
-            isPlaying && durationMs > 0L -> "Automix · analysing both tracks..."
-            else -> null
-        }
-
     ElegantNowPlayingScreen(
         skin = skin,
         vinylFinish = vinylFinish,
-        seedColor = if (seedColor != Color.Unspecified) seedColor else Color(0xFFE8C882),
+        seedColor = seedColor,
         title = currentTrack?.title.orEmpty(),
         artist = artistLine,
         artworkUrl = currentTrack?.previewThumbnailUrl,
@@ -157,7 +148,6 @@ fun DesktopElegantPlayerHost(
         currentLyricLine = lyricSnapshot.lineText,
         activeWordIndex = lyricSnapshot.activeWordIndex,
         secondaryLyricLine = lyricSnapshot.secondaryText,
-        automixStatus = automixStatus,
         studioState = studioState,
         lookAheadTracks = lookAheadTracks,
         onUpdateStudioState = { studioState = it },

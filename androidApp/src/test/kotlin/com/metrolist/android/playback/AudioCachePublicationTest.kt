@@ -38,10 +38,12 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
+import javax.crypto.KeyGenerator
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [33])
 class AudioCachePublicationTest {
+    private val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private val bytes = ByteArray(4096) { (it % 251).toByte() }
     private val song = SongItem("publication", "Track", null, listOf(ArtistTiny("artist", "Artist")), null)
     private val resource =
@@ -129,7 +131,7 @@ class AudioCachePublicationTest {
             Settings.replaceSharedForTest(Settings(MapSettings()).apply { maxSongCacheSize = 1 })
             val context = RuntimeEnvironment.getApplication()
             val database = Room.inMemoryDatabaseBuilder(context, MusicDatabase::class.java).setDriver(AndroidSQLiteDriver()).build()
-            val manager = AudioCacheManager(context, database, client)
+            val manager = AudioCacheManager(context, database, client) { key }
             try {
                 val old = File(manager.cacheDirectory(), "old.m4a").apply { writeBytes(ByteArray(512 * 1024)) }
                 database.dao().upsert(
@@ -243,10 +245,10 @@ class AudioCachePublicationTest {
             Settings.replaceSharedForTest(Settings(MapSettings()))
             val context = RuntimeEnvironment.getApplication()
             val database = Room.inMemoryDatabaseBuilder(context, MusicDatabase::class.java).setDriver(AndroidSQLiteDriver()).build()
-            val manager = AudioCacheManager(context, database, client)
+            val manager = AudioCacheManager(context, database, client) { key }
             val sources =
                 listOf("bad-migration", "good-migration").map { id ->
-                    File(context.cacheDir, "$id.source").apply { writeBytes(bytes) }
+                    File(manager.downloadDirectory(), "$id.source").apply { writeBytes(bytes) }
                 }
             try {
                 for ((index, source) in sources.withIndex()) {
@@ -277,7 +279,9 @@ class AudioCachePublicationTest {
                     assertTrue(sources[0].exists())
                     assertFalse(sources[1].exists())
                     assertTrue(File(checkNotNull(database.dao().cachedAudio("good-migration")).filePath).isFile)
-                    assertFalse(File(context.cacheDir, "download-export").listFiles().orEmpty().any { it.name.contains("migrate") })
+                    assertFalse(
+                        manager.downloadDirectory().listFiles().orEmpty().any { it.name.endsWith(".tmp") },
+                    )
                 }
             } finally {
                 sources.forEach(File::delete)
@@ -293,8 +297,8 @@ class AudioCachePublicationTest {
             Settings.replaceSharedForTest(Settings(MapSettings()))
             val context = RuntimeEnvironment.getApplication()
             val database = Room.inMemoryDatabaseBuilder(context, MusicDatabase::class.java).setDriver(AndroidSQLiteDriver()).build()
-            val source = File(context.cacheDir, "publication-source.cache").apply { writeBytes(bytes) }
-            val manager = AudioCacheManager(context, database, client)
+            val manager = AudioCacheManager(context, database, client) { key }
+            val source = File(manager.downloadDirectory(), "publication-source.cache").apply { writeBytes(bytes) }
             try {
                 for (migration in listOf(false, true)) {
                     val previous =
@@ -326,7 +330,7 @@ class AudioCachePublicationTest {
                                 .downloadDirectory()
                                 .listFiles()
                                 .orEmpty()
-                                .isEmpty(),
+                                .none { it != source },
                         )
                     } finally {
                         database.executeTestSql("DROP TRIGGER reject_download")
@@ -354,7 +358,7 @@ class AudioCachePublicationTest {
                             if (sql.startsWith("INSERT") && sql.contains("cached_audio")) publishingJob.getAndSet(null)?.cancel()
                         },
                     ).build()
-            val manager = AudioCacheManager(context, database, client)
+            val manager = AudioCacheManager(context, database, client) { key }
             try {
                 val download = launch(Dispatchers.IO, start = CoroutineStart.LAZY) { manager.downloadSong(song, resource) }
                 publishingJob.set(download)
@@ -363,7 +367,16 @@ class AudioCachePublicationTest {
                 assertTrue(download.isCancelled)
                 val entry = database.dao().cachedAudio(song.id)
                 assertEquals(KIND_DOWNLOAD, entry?.kind)
-                assertArrayEquals(bytes, File(checkNotNull(entry).filePath).readBytes())
+                val file = File(checkNotNull(entry).filePath)
+                assertFalse(bytes.contentEquals(file.readBytes()))
+                val reader = DiscVault.Reader(file, song.id, key)
+                try {
+                    val plain = ByteArray(bytes.size)
+                    assertEquals(bytes.size, reader.read(plain, 0, plain.size))
+                    assertArrayEquals(bytes, plain)
+                } finally {
+                    reader.close()
+                }
                 assertTrue(
                     database
                         .dao()
@@ -390,7 +403,7 @@ class AudioCachePublicationTest {
             Settings.replaceSharedForTest(Settings(MapSettings()))
             val context = RuntimeEnvironment.getApplication()
             val database = Room.inMemoryDatabaseBuilder(context, MusicDatabase::class.java).setDriver(AndroidSQLiteDriver()).build()
-            val manager = AudioCacheManager(context, database, client)
+            val manager = AudioCacheManager(context, database, client) { key }
             val control = AudioDownloadControl()
             try {
                 try {

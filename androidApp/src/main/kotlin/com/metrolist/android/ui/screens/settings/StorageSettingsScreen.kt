@@ -61,7 +61,6 @@ import com.metrolist.android.R
 import com.metrolist.android.playback.AudioCacheManager
 import com.metrolist.android.playback.DownloadService
 import com.metrolist.android.playback.SongDownloadManager
-import com.metrolist.android.playback.rechord.ReChordDownloadSettingsDialog
 import com.metrolist.android.ui.player.CanvasCache
 import com.metrolist.shared.api.artwork.AnimatedArtworkService
 import com.metrolist.shared.api.musicvideo.MusicVideoResolver
@@ -175,9 +174,6 @@ fun StorageSettingsScreen(
     var cacheWarningType by remember { mutableStateOf("") }
     var cacheWarningUsage by remember { mutableLongStateOf(0L) }
     var onCacheWarningConfirm by remember { mutableStateOf<suspend () -> Unit>({}) }
-    var migrationFailed by remember { mutableStateOf(false) }
-    var folderAccessFailed by remember { mutableStateOf(false) }
-    var migrationInProgress by remember { mutableStateOf(false) }
     var storageOperationFailed by remember { mutableStateOf(false) }
     var activeStorageOperations by remember { mutableIntStateOf(0) }
 
@@ -196,8 +192,6 @@ fun StorageSettingsScreen(
 
     val coilDir = remember { context.cacheDir.resolve("coil") }
     val imageDiskCache = context.imageLoader.diskCache
-    var audioCacheLocation by remember { mutableStateOf(Settings.shared.audioCacheLocation) }
-    var downloadLocation by remember { mutableStateOf(Settings.shared.downloadLocation) }
     var musicVideoQuality by remember { mutableStateOf(Settings.shared.musicVideoQuality) }
 
     var deviceCapacity by remember { mutableLongStateOf(0L) }
@@ -211,42 +205,6 @@ fun StorageSettingsScreen(
     var maxImageCacheSize by remember { mutableIntStateOf(Settings.shared.maxImageCacheSize) }
     var maxAnimatedCoverCacheSize by remember { mutableIntStateOf(Settings.shared.animatedArtworkCacheSize) }
     var cacheLimitRequestId by remember { mutableIntStateOf(0) }
-
-    val selectDownloadLocation: (String) -> Unit = { location ->
-        Settings.shared.downloadLocation = location
-        downloadLocation = location
-        migrationFailed = false
-        migrationInProgress = true
-        coroutineScope.launch {
-            runCatching { audioCacheManager.migrateDownloadsToConfiguredLocation() }
-                .onFailure {
-                    if (it is CancellationException) throw it
-                    migrationFailed = true
-                    Timber.w(it, "Failed to migrate downloads")
-                }
-            migrationInProgress = false
-            downloadSize = audioCacheManager.getDownloadSizeBytes()
-        }
-    }
-    val legacyStoragePermissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) selectDownloadLocation(AudioCacheManager.LOCATION_SHARED_MEDIA)
-        }
-    val customFolderPickerLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) {
-                try {
-                    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                    context.contentResolver.takePersistableUriPermission(uri, flags)
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to take persistable URI permission")
-                    folderAccessFailed = true
-                    return@rememberLauncherForActivityResult
-                }
-                Settings.shared.customDownloadPath = uri.toString()
-                selectDownloadLocation(AudioCacheManager.LOCATION_CUSTOM)
-            }
-        }
 
     val songCacheSizeText =
         if (isCalculatingSizes) {
@@ -328,13 +286,7 @@ fun StorageSettingsScreen(
         try {
             deviceCapacity =
                 withContext(Dispatchers.IO) {
-                    if (Settings.shared.downloadLocation ==
-                        AudioCacheManager.LOCATION_CUSTOM
-                    ) {
-                        0L
-                    } else {
-                        audioCacheManager.downloadDirectory().totalSpace
-                    }
+                    audioCacheManager.downloadDirectory().totalSpace
                 }
             songCacheSize = readSongCacheSize()
             downloadSize = withContext(Dispatchers.IO) { audioCacheManager.getDownloadSizeBytes() }
@@ -572,29 +524,6 @@ fun StorageSettingsScreen(
         )
     }
 
-    PopupVisibility(visible = migrationFailed || folderAccessFailed) {
-        StorageConfirmationDialog(
-            title = stringResource(Res.string.error_title),
-            message =
-                stringResource(
-                    if (folderAccessFailed) Res.string.download_folder_access_failed else Res.string.download_migration_failed,
-                ),
-            onDismiss = {
-                migrationFailed = false
-                folderAccessFailed = false
-            },
-            onConfirm = {
-                if (folderAccessFailed) {
-                    folderAccessFailed = false
-                    customFolderPickerLauncher.launch(null)
-                } else if (!migrationInProgress) {
-                    selectDownloadLocation(Settings.shared.downloadLocation)
-                }
-            },
-            confirmLabel = stringResource(Res.string.retry),
-        )
-    }
-
     PopupVisibility(visible = storageOperationFailed) {
         StorageConfirmationDialog(
             title = stringResource(Res.string.error_title),
@@ -623,7 +552,7 @@ fun StorageSettingsScreen(
         title = stringResource(Res.string.storage),
         onNavigateBack = onNavigateBack,
     ) {
-        if (activeStorageOperations > 0 || migrationInProgress) {
+        if (activeStorageOperations > 0) {
             LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         }
         Column(
@@ -684,25 +613,9 @@ fun StorageSettingsScreen(
             SettingsSubScreenGroup(
                 title = stringResource(Res.string.downloads),
             ) {
-                var showReChordDownloadSettings by remember { mutableStateOf(false) }
-                if (showReChordDownloadSettings) {
-                    ReChordDownloadSettingsDialog(
-                        onDismiss = { showReChordDownloadSettings = false },
-                    )
-                }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    SettingsSubScreenItemRow(
-                        item =
-                            SettingsSubScreenItem(
-                                title = "Descarga local (Motor ReChord)",
-                                description = "Calidad (Sin pérdida / Alta / Estándar), Wi-Fi, Music/Elegant y plantillas",
-                                onClick = { showReChordDownloadSettings = true },
-                            ),
-                        isFirst = true,
-                        isLast = false,
-                    )
                     SettingsSubScreenItemRow(
                         item =
                             SettingsSubScreenItem(
@@ -714,86 +627,7 @@ fun StorageSettingsScreen(
                                     ),
                                 onClick = onNavigateToDownloads,
                             ),
-                        isFirst = false,
-                        isLast = false,
-                    )
-                    val isCustomLocation = downloadLocation == AudioCacheManager.LOCATION_CUSTOM
-                    SettingsSubScreenItemRow(
-                        item =
-                            listChooserSettingsItem(
-                                title = stringResource(Res.string.download_location),
-                                description =
-                                    when (downloadLocation) {
-                                        AudioCacheManager.LOCATION_SHARED_MEDIA -> {
-                                            audioCacheManager.downloadDirectoryLabel(
-                                                stringResource(Res.string.song_cache_location_internal),
-                                            )
-                                        }
-
-                                        AudioCacheManager.LOCATION_CUSTOM -> {
-                                            val customPath = Settings.shared.customDownloadPath
-                                            if (customPath.isNotBlank()) {
-                                                AudioCacheManager.formatDocumentTreeUriLabel(
-                                                    customPath,
-                                                    stringResource(Res.string.song_cache_location_internal),
-                                                )
-                                            } else {
-                                                stringResource(Res.string.song_cache_location_custom_desc)
-                                            }
-                                        }
-
-                                        else -> {
-                                            stringResource(Res.string.song_cache_location_internal_desc)
-                                        }
-                                    },
-                                options =
-                                    listOf(
-                                        AudioCacheManager.LOCATION_INTERNAL,
-                                        AudioCacheManager.LOCATION_SHARED_MEDIA,
-                                        AudioCacheManager.LOCATION_CUSTOM,
-                                    ),
-                                selectedOption = downloadLocation,
-                                optionToString = {
-                                    when (it) {
-                                        AudioCacheManager.LOCATION_SHARED_MEDIA -> {
-                                            stringResource(
-                                                Res.string.song_cache_location_shared_media,
-                                            )
-                                        }
-
-                                        AudioCacheManager.LOCATION_CUSTOM -> {
-                                            stringResource(Res.string.song_cache_location_custom)
-                                        }
-
-                                        else -> {
-                                            stringResource(Res.string.song_cache_location_internal)
-                                        }
-                                    }
-                                },
-                                onOptionSelected = { location ->
-                                    when (location) {
-                                        AudioCacheManager.LOCATION_CUSTOM -> {
-                                            customFolderPickerLauncher.launch(null)
-                                        }
-
-                                        AudioCacheManager.LOCATION_SHARED_MEDIA -> {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
-                                                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-                                                PackageManager.PERMISSION_GRANTED
-                                            ) {
-                                                selectDownloadLocation(location)
-                                            } else {
-                                                legacyStoragePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                            }
-                                        }
-
-                                        else -> {
-                                            selectDownloadLocation(location)
-                                        }
-                                    }
-                                },
-                            ),
-                        isFirst = false,
+                        isFirst = true,
                         isLast = false,
                     )
                     var downloadNetworkMode by remember { mutableStateOf(Settings.shared.downloadNetworkMode) }
@@ -831,20 +665,8 @@ fun StorageSettingsScreen(
                                 },
                             ),
                         isFirst = false,
-                        isLast = !isCustomLocation,
+                        isLast = true,
                     )
-                    if (isCustomLocation) {
-                        SettingsSubScreenItemRow(
-                            item =
-                                SettingsSubScreenItem(
-                                    title = stringResource(Res.string.change_folder),
-                                    description = stringResource(Res.string.settings_download_folder_summary),
-                                    onClick = { customFolderPickerLauncher.launch(null) },
-                                ),
-                            isFirst = false,
-                            isLast = true,
-                        )
-                    }
                 }
             }
 
@@ -924,44 +746,6 @@ fun StorageSettingsScreen(
                         steps = songCacheValues.size - 1,
                         enabled = !isCalculatingSizes,
                         isFirst = true,
-                        isLast = false,
-                    )
-
-                    SettingsSubScreenItemRow(
-                        item =
-                            listChooserSettingsItem(
-                                title = stringResource(Res.string.song_cache_location),
-                                description =
-                                    when (audioCacheLocation) {
-                                        AudioCacheManager.LOCATION_SHARED_MEDIA -> {
-                                            stringResource(
-                                                Res.string.song_cache_location_shared_media_desc,
-                                            )
-                                        }
-
-                                        else -> {
-                                            stringResource(Res.string.song_cache_location_internal_desc)
-                                        }
-                                    },
-                                options = listOf(AudioCacheManager.LOCATION_INTERNAL, AudioCacheManager.LOCATION_SHARED_MEDIA),
-                                selectedOption = audioCacheLocation,
-                                optionToString = {
-                                    stringResource(
-                                        if (it ==
-                                            AudioCacheManager.LOCATION_SHARED_MEDIA
-                                        ) {
-                                            Res.string.song_cache_location_shared_media
-                                        } else {
-                                            Res.string.song_cache_location_internal
-                                        },
-                                    )
-                                },
-                                onOptionSelected = { location ->
-                                    Settings.shared.audioCacheLocation = location
-                                    audioCacheLocation = Settings.shared.audioCacheLocation
-                                },
-                            ),
-                        isFirst = false,
                         isLast = false,
                     )
 

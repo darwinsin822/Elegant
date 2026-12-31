@@ -21,7 +21,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -86,9 +87,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -113,12 +115,13 @@ import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.local.model.LocalAlbum
 import com.metrolist.android.local.model.LocalArtist
 import com.metrolist.android.local.model.LocalAudioTrack
-import com.metrolist.android.local.rememberLocalCover
 import com.metrolist.android.local.model.LocalFolder
 import com.metrolist.android.local.model.LocalSortOrder
 import com.metrolist.android.local.model.tracksMatching
+import com.metrolist.android.local.rememberLocalCover
 import com.metrolist.android.local.viewmodel.LocalMusicTab
 import com.metrolist.android.local.viewmodel.LocalMusicViewModel
+import com.metrolist.android.local.viewmodel.sortedForPlayback
 import com.metrolist.android.playback.LocalPlayerConnection
 import com.metrolist.android.ui.component.tabContentTopPadding
 import com.metrolist.shared.generated.resources.Res
@@ -154,6 +157,9 @@ import com.metrolist.shared.generated.resources.search
 import com.metrolist.shared.generated.resources.share
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.utils.formatDuration
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import org.koin.androidx.compose.koinViewModel
 
@@ -171,25 +177,36 @@ fun LocalMusicScreen(
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current
 
-    val scanResult by viewModel.scanResult.collectAsState()
-    val activeTab by viewModel.activeTab.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
-    val sortOrder by viewModel.sortOrder.collectAsState()
+    fun playLocal(
+        tracks: List<LocalAudioTrack>,
+        title: String,
+        index: Int = 0,
+        shuffle: Boolean = false,
+        order: LocalSortOrder? = null,
+    ) {
+        playerConnection?.playLocalQueue(title, index, shuffle) {
+            val ordered = if (order != null) tracks.sortedForPlayback(order) else tracks
+            ordered.map {
+                ensureActive()
+                it.toSongItem()
+            }
+        }
+    }
 
-    val filteredTracks by viewModel.filteredTracks.collectAsState()
-    val filteredFolders by viewModel.filteredFolders.collectAsState()
-    val filteredArtists by viewModel.filteredArtists.collectAsState()
-    val filteredAlbums by viewModel.filteredAlbums.collectAsState()
+    val scanResult by viewModel.scanResult.collectAsStateWithLifecycle()
+    val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
 
-    val selectedFolder by viewModel.selectedFolder.collectAsState()
-    val selectedAlbum by viewModel.selectedAlbum.collectAsState()
-    val selectedArtist by viewModel.selectedArtist.collectAsState()
+    val selectedFolder by viewModel.selectedFolder.collectAsStateWithLifecycle()
+    val selectedAlbum by viewModel.selectedAlbum.collectAsStateWithLifecycle()
+    val selectedArtist by viewModel.selectedArtist.collectAsStateWithLifecycle()
 
-    val includedFolders by viewModel.includedFolders.collectAsState()
-    val excludedFolders by viewModel.excludedFolders.collectAsState()
-    val discoveredFolders by viewModel.discoveredFolders.collectAsState()
-    val folderAliases by viewModel.folderAliases.collectAsState()
-    val pinnedFolders by viewModel.pinnedFolders.collectAsState()
+    val includedFolders by viewModel.includedFolders.collectAsStateWithLifecycle()
+    val excludedFolders by viewModel.excludedFolders.collectAsStateWithLifecycle()
+    val discoveredFolders by viewModel.discoveredFolders.collectAsStateWithLifecycle()
+    val folderAliases by viewModel.folderAliases.collectAsStateWithLifecycle()
+    val pinnedFolders by viewModel.pinnedFolders.collectAsStateWithLifecycle()
 
     var showFolderManagerDialog by remember { mutableStateOf(false) }
     var folderPendingExclusion by remember { mutableStateOf<LocalFolder?>(null) }
@@ -402,10 +419,15 @@ fun LocalMusicScreen(
 
             AnimatedContent(
                 targetState = Triple(selectedFolder, selectedAlbum, selectedArtist),
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentKey = { (folder, album, artist) -> Triple(folder?.path, album?.id, artist?.name) },
                 transitionSpec = {
-                    (slideInVertically(initialOffsetY = { it / 3 }) + fadeIn(tween(220)))
-                        .togetherWith(slideOutVertically(targetOffsetY = { -it / 5 }) + fadeOut(tween(180)))
-                        .using(SizeTransform(clip = false))
+                    if (initialState.first != null || targetState.first != null) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (slideInVertically(initialOffsetY = { it / 3 }) + fadeIn(tween(220)))
+                            .togetherWith(slideOutVertically(targetOffsetY = { -it / 5 }) + fadeOut(tween(180)))
+                    }
                 },
                 label = "detail_transition",
             ) { (folder, album, artist) ->
@@ -419,21 +441,8 @@ fun LocalMusicScreen(
                             isPlaying = isPlaying,
                             bottomFabPadding = (bottomPadding - miniPlayerInset).coerceAtLeast(0.dp),
                             onBack = { viewModel.selectFolder(null) },
-                            onPlaySong = { index, songs ->
-                                playerConnection?.playQueue(
-                                    songs = songs.map { it.toSongItem() },
-                                    startIndex = index,
-                                    queueTitle = folder.name,
-                                    finite = true,
-                                )
-                            },
-                            onShuffle = { tracksToShuffle ->
-                                playerConnection?.shuffleQueue(
-                                    songs = tracksToShuffle.map { it.toSongItem() },
-                                    queueTitle = folder.name,
-                                    finite = true,
-                                )
-                            },
+                            onPlaySong = { index, songs -> playLocal(songs, folder.name, index) },
+                            onShuffle = { playLocal(it, folder.name, shuffle = true) },
                         )
                     }
 
@@ -445,21 +454,8 @@ fun LocalMusicScreen(
                             isPlaying = isPlaying,
                             bottomFabPadding = (bottomPadding - miniPlayerInset).coerceAtLeast(0.dp),
                             onBack = { viewModel.selectAlbum(null) },
-                            onPlaySong = { index, songs ->
-                                playerConnection?.playQueue(
-                                    songs = songs.map { it.toSongItem() },
-                                    startIndex = index,
-                                    queueTitle = album.title,
-                                    finite = true,
-                                )
-                            },
-                            onShuffle = { tracksToShuffle ->
-                                playerConnection?.shuffleQueue(
-                                    songs = tracksToShuffle.map { it.toSongItem() },
-                                    queueTitle = album.title,
-                                    finite = true,
-                                )
-                            },
+                            onPlaySong = { index, songs -> playLocal(songs, album.title, index) },
+                            onShuffle = { playLocal(it, album.title, shuffle = true) },
                         )
                     }
 
@@ -471,25 +467,16 @@ fun LocalMusicScreen(
                             isPlaying = isPlaying,
                             bottomFabPadding = (bottomPadding - miniPlayerInset).coerceAtLeast(0.dp),
                             onBack = { viewModel.selectArtist(null) },
-                            onPlaySong = { index, songs ->
-                                playerConnection?.playQueue(
-                                    songs = songs.map { it.toSongItem() },
-                                    startIndex = index,
-                                    queueTitle = artist.name,
-                                    finite = true,
-                                )
-                            },
-                            onShuffle = { tracksToShuffle ->
-                                playerConnection?.shuffleQueue(
-                                    songs = tracksToShuffle.map { it.toSongItem() },
-                                    queueTitle = artist.name,
-                                    finite = true,
-                                )
-                            },
+                            onPlaySong = { index, songs -> playLocal(songs, artist.name, index) },
+                            onShuffle = { playLocal(it, artist.name, shuffle = true) },
                         )
                     }
 
                     else -> {
+                        val filteredTracks by viewModel.filteredTracks.collectAsStateWithLifecycle()
+                        val filteredFolders by viewModel.filteredFolders.collectAsStateWithLifecycle()
+                        val filteredArtists by viewModel.filteredArtists.collectAsStateWithLifecycle()
+                        val filteredAlbums by viewModel.filteredAlbums.collectAsStateWithLifecycle()
                         MainTabsContent(
                             activeTab = activeTab,
                             filteredFolders = filteredFolders,
@@ -504,20 +491,10 @@ fun LocalMusicScreen(
                             onTabChange = { viewModel.setTab(it) },
                             onFolderClick = { viewModel.selectFolder(it) },
                             onPlayFolder = { fld ->
-                                val ordered = sortTracksByOrder(fld.tracks, sortOrder)
-                                playerConnection?.playQueue(
-                                    songs = ordered.map { it.toSongItem() },
-                                    startIndex = 0,
-                                    queueTitle = folderAliases[fld.path] ?: fld.name,
-                                    finite = true,
-                                )
+                                playLocal(fld.tracks, folderAliases[fld.path] ?: fld.name, order = sortOrder)
                             },
                             onShuffleFolder = { fld ->
-                                playerConnection?.shuffleQueue(
-                                    songs = fld.tracks.map { it.toSongItem() },
-                                    queueTitle = folderAliases[fld.path] ?: fld.name,
-                                    finite = true,
-                                )
+                                playLocal(fld.tracks, folderAliases[fld.path] ?: fld.name, shuffle = true)
                             },
                             onExcludeFolder = { fld -> folderPendingExclusion = fld },
                             onFindCopies = { folderCheckingCopies = it },
@@ -525,30 +502,10 @@ fun LocalMusicScreen(
                             onTogglePinFolder = { fld -> viewModel.togglePinFolder(fld.path) },
                             onShowFolderPath = { fld -> folderShowingPath = fld },
                             onArtistClick = { viewModel.selectArtist(it) },
-                            onPlayArtist = { art ->
-                                playerConnection?.playQueue(
-                                    songs = art.tracks.map { it.toSongItem() },
-                                    startIndex = 0,
-                                    queueTitle = art.name,
-                                    finite = true,
-                                )
-                            },
+                            onPlayArtist = { playLocal(it.tracks, it.name) },
                             onAlbumClick = { viewModel.selectAlbum(it) },
-                            onPlaySong = { index, songs ->
-                                playerConnection?.playQueue(
-                                    songs = songs.map { it.toSongItem() },
-                                    startIndex = index,
-                                    queueTitle = localQueueTitle,
-                                    finite = true,
-                                )
-                            },
-                            onShuffleSongs = {
-                                playerConnection?.shuffleQueue(
-                                    songs = filteredTracks.map { it.toSongItem() },
-                                    queueTitle = localQueueTitle,
-                                    finite = true,
-                                )
-                            },
+                            onPlaySong = { index, songs -> playLocal(songs, localQueueTitle, index) },
+                            onShuffleSongs = { playLocal(filteredTracks, localQueueTitle, shuffle = true) },
                         )
                     }
                 }
@@ -1729,18 +1686,6 @@ private fun DetailHeader(
     }
 }
 
-private fun sortTracksByOrder(
-    tracks: List<LocalAudioTrack>,
-    order: LocalSortOrder,
-): List<LocalAudioTrack> =
-    when (order) {
-        LocalSortOrder.TITLE_ASC -> tracks.sortedBy { it.title.lowercase() }
-        LocalSortOrder.TITLE_DESC -> tracks.sortedByDescending { it.title.lowercase() }
-        LocalSortOrder.ARTIST_ASC -> tracks.sortedBy { it.artist.lowercase() }
-        LocalSortOrder.DURATION_DESC -> tracks.sortedByDescending { it.durationMs }
-        LocalSortOrder.DATE_MODIFIED_DESC -> tracks.sortedByDescending { it.dateModified }
-    }
-
 @Composable
 private fun FolderDetailView(
     folder: LocalFolder,
@@ -1753,19 +1698,25 @@ private fun FolderDetailView(
     onPlaySong: (Int, List<LocalAudioTrack>) -> Unit,
     onShuffle: (List<LocalAudioTrack>) -> Unit,
 ) {
-    val displayedTracks =
-        remember(folder.tracks, searchQuery, sortOrder) {
-            val base =
-                if (searchQuery.isBlank()) {
-                    folder.tracks
-                } else {
-                    folder.tracks.filter {
-                        it.title.contains(searchQuery, ignoreCase = true) ||
-                            it.artist.contains(searchQuery, ignoreCase = true)
+    val result by
+        key(folder.path, searchQuery, sortOrder) {
+            produceState<List<LocalAudioTrack>?>(null, folder) {
+                value =
+                    withContext(Dispatchers.Default) {
+                        val base =
+                            if (searchQuery.isBlank()) {
+                                folder.tracks
+                            } else {
+                                folder.tracks.filter {
+                                    it.title.contains(searchQuery, ignoreCase = true) ||
+                                        it.artist.contains(searchQuery, ignoreCase = true)
+                                }
+                            }
+                        base.sortedForPlayback(sortOrder)
                     }
-                }
-            sortTracksByOrder(base, sortOrder)
+            }
         }
+    val displayedTracks = result.orEmpty()
 
     Column(modifier = Modifier.fillMaxSize()) {
         DetailHeader(
@@ -1776,6 +1727,10 @@ private fun FolderDetailView(
             onPlayAll = { if (displayedTracks.isNotEmpty()) onPlaySong(0, displayedTracks) },
             onShuffle = { if (displayedTracks.isNotEmpty()) onShuffle(displayedTracks) },
         )
+        if (result == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            return@Column
+        }
         SongsTabContent(
             tracks = displayedTracks,
             nowPlayingId = nowPlayingId,

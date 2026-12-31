@@ -39,9 +39,6 @@ import com.metrolist.shared.settings.isDesktopMac
 import com.metrolist.shared.settings.normalizeDefaultOpenTab
 import com.metrolist.shared.settings.updateDefaultOpenTab
 import com.metrolist.shared.ui.icons.MetrolistIcons
-import com.metrolist.shared.ui.player.rechord.DiscmanLight
-import com.metrolist.shared.ui.player.rechord.MetroChordPlayerSkin
-import com.metrolist.shared.ui.player.rechord.label
 import com.metrolist.shared.ui.theme.BrandTheme
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
@@ -91,6 +88,11 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 BrandTheme.METRO.name,
                 stringResource(Res.string.brand_theme_metro),
                 preview = { BrandThemePreview(BrandTheme.METRO) },
+            ),
+            SettingsChoice(
+                BrandTheme.OBSIDIAN_GOLD.name,
+                stringResource(Res.string.brand_theme_obsidian_gold),
+                preview = { BrandThemePreview(BrandTheme.OBSIDIAN_GOLD) },
             ),
             SettingsChoice(
                 BrandTheme.SPOTIFY.name,
@@ -234,8 +236,8 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             ) { settings.brandTheme = BrandTheme.valueOf(it) }
             switch(
                 id = "brandThemePersistent",
-                title = "Mantener tema de marca persistente",
-                description = "Fija la paleta de marca seleccionada en toda la app y entre reinicios sin que los colores dinámicos la sobrescriban.",
+                title = stringResource(Res.string.elegant_keep_brand_theme),
+                description = stringResource(Res.string.elegant_keep_brand_theme_summary),
                 checked = settings.brandThemePersistent,
             ) { settings.brandThemePersistent = it }
         }
@@ -398,22 +400,6 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
         }
         if (host.platform != SettingsPlatform.DESKTOP) {
             group("playerAppearance", stringResource(Res.string.appearance_player)) {
-                if (host.platform == SettingsPlatform.ANDROID) {
-                    choice(
-                        id = "elegantPlayerSkin",
-                        title = stringResource(Res.string.elegant_player_skin),
-                        valueLabel = stringResource(settings.elegantPlayerSkin.label),
-                        choices = MetroChordPlayerSkin.entries.map { SettingsChoice(it.name, stringResource(it.label)) },
-                        selectedChoiceId = settings.elegantPlayerSkin.name,
-                    ) { settings.elegantPlayerSkin = MetroChordPlayerSkin.valueOf(it) }
-                    choice(
-                        id = "discmanLight",
-                        title = stringResource(Res.string.discman_color),
-                        valueLabel = stringResource(settings.discmanLight.label),
-                        choices = DiscmanLight.entries.map { SettingsChoice(it.name, stringResource(it.label)) },
-                        selectedChoiceId = settings.discmanLight.name,
-                    ) { settings.discmanLight = DiscmanLight.valueOf(it) }
-                }
                 if (SettingsPageId.PLAYER_STYLE in host.availablePages) {
                     navigation(
                         id = "playerStyle",
@@ -464,15 +450,24 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                 ) { settings.swipeSensitivity = it }
             }
             group("tabs", stringResource(Res.string.appearance_navigation_tabs)) {
-                val showLocalTab = host.platform == SettingsPlatform.ANDROID && settings.showBottomNavLocalMusic
+                val android = host.platform == SettingsPlatform.ANDROID
+
+                fun normalizedTab() =
+                    normalizeDefaultOpenTab(
+                        settings.defaultOpenTab,
+                        settings.showBottomNavHome,
+                        settings.showBottomNavSearch,
+                        settings.showBottomNavLibrary,
+                        android && settings.showBottomNavLocalMusic,
+                        android && settings.showBottomNavDownloads,
+                    )
                 switch(
                     id = "showHomeTab",
                     title = stringResource(Res.string.appearance_show_home_tab),
                     checked = settings.showBottomNavHome,
                 ) {
                     settings.showBottomNavHome = it
-                    settings.defaultOpenTab =
-                        normalizeDefaultOpenTab(settings.defaultOpenTab, it, settings.showBottomNavSearch, settings.showBottomNavLibrary, showLocalTab)
+                    settings.defaultOpenTab = normalizedTab()
                 }
                 switch(
                     id = "showSearchTab",
@@ -480,8 +475,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     checked = settings.showBottomNavSearch,
                 ) {
                     settings.showBottomNavSearch = it
-                    settings.defaultOpenTab =
-                        normalizeDefaultOpenTab(settings.defaultOpenTab, settings.showBottomNavHome, it, settings.showBottomNavLibrary, showLocalTab)
+                    settings.defaultOpenTab = normalizedTab()
                 }
                 switch(
                     id = "showLibraryTab",
@@ -489,8 +483,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                     checked = settings.showBottomNavLibrary,
                 ) {
                     settings.showBottomNavLibrary = it
-                    settings.defaultOpenTab =
-                        normalizeDefaultOpenTab(settings.defaultOpenTab, settings.showBottomNavHome, settings.showBottomNavSearch, it, showLocalTab)
+                    settings.defaultOpenTab = normalizedTab()
                 }
                 if (host.platform == SettingsPlatform.ANDROID) {
                     switch(
@@ -500,8 +493,15 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                         checked = settings.showBottomNavLocalMusic,
                     ) {
                         settings.showBottomNavLocalMusic = it
-                        settings.defaultOpenTab =
-                            normalizeDefaultOpenTab(settings.defaultOpenTab, settings.showBottomNavHome, settings.showBottomNavSearch, settings.showBottomNavLibrary, it)
+                        settings.defaultOpenTab = normalizedTab()
+                    }
+                    switch(
+                        id = "showDownloadsTab",
+                        title = stringResource(Res.string.downloads),
+                        checked = settings.showBottomNavDownloads,
+                    ) {
+                        settings.showBottomNavDownloads = it
+                        settings.defaultOpenTab = normalizedTab()
                     }
                 }
                 val tabChoices =
@@ -518,19 +518,15 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
                             add(SettingsChoice("ALBUMS", stringResource(Res.string.albums)))
                             add(SettingsChoice("PLAYLISTS", stringResource(Res.string.playlists)))
                         }
-                        if (host.platform == SettingsPlatform.ANDROID && settings.showBottomNavLocalMusic) {
+                        if (android && settings.showBottomNavLocalMusic) {
                             add(SettingsChoice("LOCAL_MUSIC", stringResource(Res.string.filter_local)))
+                        }
+                        if (android && settings.showBottomNavDownloads) {
+                            add(SettingsChoice("DOWNLOADS", stringResource(Res.string.downloads)))
                         }
                         if (isEmpty()) add(SettingsChoice("MYSTERIOUS", stringResource(Res.string.mysterious_fourth_tab)))
                     }
-                val normalized =
-                    normalizeDefaultOpenTab(
-                        settings.defaultOpenTab,
-                        settings.showBottomNavHome,
-                        settings.showBottomNavSearch,
-                        settings.showBottomNavLibrary,
-                        showLocalTab,
-                    )
+                val normalized = normalizedTab()
                 choice(
                     id = "defaultOpenTab",
                     title = stringResource(Res.string.appearance_default_open_tab),

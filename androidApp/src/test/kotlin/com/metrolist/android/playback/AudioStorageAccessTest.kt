@@ -37,7 +37,7 @@ import org.robolectric.shadows.ShadowParcelFileDescriptor
 @Config(manifest = Config.NONE, sdk = [33], shadows = [UnknownSizeParcelFileDescriptor::class])
 class AudioStorageAccessTest {
     @Test
-    fun unknownLengthRemainsPlayableAndRevokedAccessDoesNotDeleteTheFile() =
+    fun externalDownloadsRemainUnplayedAndRevokedAccessDoesNotDeleteTheFile() =
         runBlocking {
             val context = RuntimeEnvironment.getApplication()
             val provider = UnknownLengthProvider()
@@ -69,8 +69,7 @@ class AudioStorageAccessTest {
                 assertTrue(manager.isDownloaded(song.id))
                 assertEquals(setOf(song.id), manager.downloadedIds(listOf(song.id)))
                 assertEquals(setOf(song.id), manager.cachedSongIds())
-                assertNotNull(manager.getCachedPlaybackResource(song))
-                assertNull(manager.getCachedPlaybackResource(song)?.contentLengthBytes)
+                assertNull(manager.getCachedPlaybackResource(song))
                 manager.reconcileStorage()
                 assertEquals(0, provider.deletions)
 

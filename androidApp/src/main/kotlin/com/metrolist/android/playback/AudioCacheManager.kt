@@ -73,6 +73,7 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.net.ProtocolException
 import java.net.SocketTimeoutException
@@ -80,6 +81,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import javax.crypto.SecretKey
 import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlin.time.Clock
@@ -237,6 +239,7 @@ class AudioCacheManager(
     private val context: Context,
     private val database: MusicDatabase,
     private val client: OkHttpClient = sharedOkHttpClient,
+    private val vaultKey: () -> SecretKey = { DiscVault.key },
 ) {
     private val downloadedArtwork = DownloadedArtwork(context)
     private val activeDownloads = mutableSetOf<String>()
@@ -300,6 +303,7 @@ class AudioCacheManager(
         withContext(Dispatchers.IO) {
             val songId = song.id
             val entry = database.dao().cachedAudio(songId) ?: return@withContext null
+            if (entry.kind == KIND_DOWNLOAD && !entry.filePath.endsWith(".edc")) return@withContext null
             val fileSize = audioSize(entry.filePath)
             if (!audioAvailable(entry.filePath)) {
                 if (!audioMissing(entry.filePath)) return@withContext null
@@ -335,7 +339,14 @@ class AudioCacheManager(
                 headers = emptyMap(),
                 loudnessDb = null,
                 expiresAt = null,
-                contentLengthBytes = fileSize.takeIf { it >= 0L },
+                contentLengthBytes =
+                    if (entry.kind ==
+                        KIND_DOWNLOAD
+                    ) {
+                        DiscVault.length(File(entry.filePath))
+                    } else {
+                        fileSize.takeIf { it >= 0L }
+                    },
                 clientName = "local",
                 profileId = CACHED_AUDIO_PROFILE_ID,
                 requireBoundedRange = false,
@@ -539,7 +550,6 @@ class AudioCacheManager(
                     }
                 }
             }
-            migrateSharedCacheWebm()
             migrateDownloadsToConfiguredLocation()
             storageLock.all {
                 listOf(KIND_CACHE, KIND_DOWNLOAD).forEach { sweepInternalAudio(it) }
@@ -758,99 +768,32 @@ class AudioCacheManager(
             storageLock.all {
                 var failure: Exception? = null
                 database.dao().cachedAudioByLastAccessed(KIND_DOWNLOAD).forEach { entry ->
-                    val targetCustom = isCustom(KIND_DOWNLOAD)
-                    val targetShared = isShared(KIND_DOWNLOAD)
-                    val alreadyMigrated =
-                        when {
-                            targetCustom -> {
-                                audioBelongsToTree(entry.filePath, Settings.shared.customDownloadPath)
-                            }
-
-                            targetShared -> {
-                                (isContentUri(entry.filePath) && entry.cacheLocation == audioLocation(KIND_DOWNLOAD)) ||
-                                    (
-                                        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-                                            File(entry.filePath).parentFile == sharedMediaDirectory(KIND_DOWNLOAD)
-                                    )
-                            }
-
-                            else -> {
-                                LegacyAudioFile.fromPath(context, entry.filePath) != null ||
-                                    (!isContentUri(entry.filePath) && File(entry.filePath).parentFile == internalDirectory(KIND_DOWNLOAD))
-                            }
-                        }
-                    if (alreadyMigrated) return@forEach
-
+                    if (entry.filePath.endsWith(".edc")) return@forEach
+                    val tempDir = internalDirectory(KIND_DOWNLOAD).also(File::mkdirs)
+                    val source = File(entry.filePath).canonicalFile
+                    if (source.parentFile != tempDir.canonicalFile) return@forEach
                     val safeId = entry.songId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    val tempDir = File(context.cacheDir, "download-export").also(File::mkdirs)
-                    val copiedFile = File(tempDir, "$safeId.migrate.tmp")
                     try {
-                        copyAudioTo(entry.filePath, copiedFile)
-                        check(copiedFile.length() >= MIN_AUDIO_BYTES) { "Downloaded audio is too small" }
-                        val (sourceFile, mimeType) =
-                            prepareStoredAudio(
-                                copiedFile,
-                                entry.mimeType,
-                                publicStorage = targetShared || targetCustom,
-                                metadata =
-                                    AudioExportMetadata(
-                                        entry.title,
-                                        entry.artist,
-                                        entry.album,
-                                        artwork =
-                                            if (targetShared || targetCustom) downloadedArtwork.exportArtwork(entry.thumbnailUrl) else null,
+                        check(entry.fileSize >= MIN_AUDIO_BYTES)
+                        val encrypted = File(tempDir, "$safeId.migrate.edc.tmp")
+                        try {
+                            DiscVault.seal(source, encrypted, entry.songId, vaultKey())
+                            publishStoredAudio(entry, { moveAudioToDirectory(encrypted, tempDir, "$safeId.edc") }) { path ->
+                                database.dao().upsert(
+                                    entry.copy(
+                                        filePath = path,
+                                        fileSize = File(path).length(),
+                                        cacheLocation = audioLocation(KIND_DOWNLOAD),
                                     ),
-                            )
-
-                        val extension = extensionForMimeType(mimeType)
-                        val baseName =
-                            listOf(entry.artist, entry.title)
-                                .filter(String::isNotBlank)
-                                .joinToString(" - ")
-                                .replace(Regex("""[\\/:*?\"<>|\p{Cc}]"""), "_")
-                                .trim(' ', '.')
-                                .take(120)
-                                .ifBlank { safeId }
-                        publishStoredAudio(entry, {
-                            when {
-                                targetCustom -> {
-                                    publishCustomAudio(sourceFile, "$baseName$extension", mimeType)
-                                }
-
-                                targetShared -> {
-                                    publishSharedAudio(
-                                        sourceFile,
-                                        "$baseName$extension",
-                                        mimeType,
-                                        entry.title,
-                                        entry.artist,
-                                        entry.album,
-                                    )
-                                }
-
-                                else -> {
-                                    moveAudioToDirectory(sourceFile, internalDirectory(KIND_DOWNLOAD), "$safeId$extension")
-                                }
+                                )
                             }
-                        }) { storedPath ->
-                            database.dao().upsert(
-                                entry.copy(
-                                    filePath = storedPath,
-                                    mimeType = mimeType,
-                                    fileSize = audioSize(storedPath).takeIf { it >= 0 } ?: entry.fileSize,
-                                    cacheLocation = audioLocation(KIND_DOWNLOAD),
-                                ),
-                            )
+                        } finally {
+                            encrypted.delete()
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        Timber.tag(TAG).w(error, "Failed to migrate download songId=%s", entry.songId)
-                        if (failure == null) failure = error
-                    } finally {
-                        copiedFile.delete()
-                        File(tempDir, "$safeId.migrate.opus.tmp").delete()
-                        File(tempDir, "$safeId.migrate.m4a.tmp").delete()
+                        failure = error
                     }
                 }
                 failure?.let { throw it }
@@ -862,15 +805,6 @@ class AudioCacheManager(
     fun downloadDirectory(): File = audioDirectory(KIND_DOWNLOAD)
 
     fun cacheDirectoryLabel(): String = cacheDirectory().absolutePath
-
-    fun downloadDirectoryLabel(internalStorageLabel: String): String =
-        if (isCustom(KIND_DOWNLOAD)) {
-            formatDocumentTreeUriLabel(Settings.shared.customDownloadPath, internalStorageLabel)
-        } else if (isShared(KIND_DOWNLOAD)) {
-            sharedMediaDirectory(KIND_DOWNLOAD).absolutePath
-        } else {
-            downloadDirectory().absolutePath
-        }
 
     suspend fun downloadSong(
         song: SongItem,
@@ -907,18 +841,13 @@ class AudioCacheManager(
 
         val cacheDir = audioDirectory(kind)
         val safeId = song.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val tempDir =
-            if (isShared(kind) || isCustom(kind)) {
-                File(context.cacheDir, if (kind == KIND_DOWNLOAD) "download-export" else "cache-export")
-            } else {
-                cacheDir
-            }
-        tempDir.mkdirs()
-        val tempFile = File(tempDir, "$safeId.tmp")
-        val temporaryFiles = listOf(tempFile, File(tempDir, "$safeId.opus.tmp"), File(tempDir, "$safeId.m4a.tmp")).map { it.canonicalFile }
+        val tempFile = File(cacheDir, "$safeId.tmp")
+        val temporaryFiles = listOf(tempFile.canonicalFile)
         synchronized(activeAudioFiles) { activeAudioFiles.addAll(temporaryFiles) }
 
         try {
+            val writer = if (kind == KIND_DOWNLOAD) DiscVault.Writer(tempFile, song.id, vaultKey()) else null
+            val sourceBytes: Long
             val mimeType =
                 try {
                     val format = if (existing?.kind == KIND_CACHE && kind == KIND_DOWNLOAD) database.dao().format(song.id).first() else null
@@ -928,11 +857,12 @@ class AudioCacheManager(
                             audioSize(existing.filePath) == existing.fileSize
                     val downloadedMimeType =
                         if (reuseCache) {
-                            copyAudioTo(checkNotNull(existing).filePath, tempFile)
+                            val cached = File(checkNotNull(existing).filePath)
+                            checkNotNull(writer).stream().use { output -> cached.inputStream().use { it.copyTo(output) } }
                             existing.mimeType
-                        } else if (sabrCapture?.copyTo(tempFile) == true) {
+                        } else if (writer == null && sabrCapture?.copyTo(tempFile) == true) {
                             checkNotNull(resource.sabrBootstrap).mimeType.substringBefore(';')
-                        } else if (DirectPlaybackCache.copyComplete(resource, tempFile)) {
+                        } else if (writer == null && DirectPlaybackCache.copyComplete(resource, tempFile)) {
                             resource.mimeType?.substringBefore(';') ?: "application/octet-stream"
                         } else if (resource.isDirectFile && resource.contentLengthBytes != null && kind == KIND_CACHE) {
                             error("Playback capture is incomplete")
@@ -943,6 +873,7 @@ class AudioCacheManager(
                                     resource,
                                     tempFile,
                                     maxBytes = maxBytes,
+                                    openOutput = { writer?.stream() ?: tempFile.outputStream() },
                                     awaitReady = { control?.awaitIfPaused() },
                                     onProgress = onProgress,
                                 )
@@ -953,17 +884,18 @@ class AudioCacheManager(
                                 control = control,
                                 range = {
                                     if (kind == KIND_DOWNLOAD || (resource.useRangeChunks && resource.contentLengthBytes != null)) {
-                                        downloadWithRanges(resource, tempFile, control, onProgress)
+                                        downloadWithRanges(resource, tempFile, control, onProgress, writer)
                                     } else {
                                         null
                                     }
                                 },
-                                single = { downloadSingleStream(resource, tempFile, control, onProgress, maxBytes) },
+                                single = { downloadSingleStream(resource, tempFile, control, onProgress, maxBytes, writer) },
                                 onRangeFailure = { Timber.tag(TAG).w(it, "range download failed, falling back to single stream") },
                             )
                         }
 
-                    if (tempFile.length() < MIN_AUDIO_BYTES) {
+                    sourceBytes = writer?.finish() ?: tempFile.length()
+                    if (sourceBytes < MIN_AUDIO_BYTES) {
                         tempFile.delete()
                         error("Downloaded audio is too small")
                     }
@@ -974,49 +906,15 @@ class AudioCacheManager(
                     throw DownloadTransferException(e)
                 }
 
-            val (sourceFile, storedMimeType) =
-                prepareStoredAudio(
-                    tempFile,
-                    mimeType,
-                    publicStorage = isShared(kind) || isCustom(kind),
-                    metadata =
-                        AudioExportMetadata(
-                            song.title,
-                            song.artists.joinToString(", ") { it.name },
-                            song.album?.name,
-                            artwork = if (isShared(kind) || isCustom(kind)) downloadedArtwork.exportArtwork(song.thumbnail) else null,
-                        ),
-                )
-
+            val storedMimeType = mimeType
             currentCoroutineContext().ensureActive()
             control?.awaitIfPaused()
-            check(control?.isCancelled != true) { "Download cancelled" }
-            val sourceBytes = sourceFile.length()
+            if (control?.isCancelled == true) error("Download cancelled")
             val publish: suspend () -> String = {
-                val extension = extensionForMimeType(storedMimeType)
-                val baseName = if (kind == KIND_DOWNLOAD && (isShared(kind) || isCustom(kind))) downloadFileBaseName(song) else safeId
+                val extension = if (kind == KIND_DOWNLOAD) ".edc" else extensionForMimeType(storedMimeType)
                 val storedPath =
                     publishStoredAudio(existing, {
-                        if (kind == KIND_DOWNLOAD && isShared(kind)) {
-                            publishSharedAudio(
-                                sourceFile,
-                                "$baseName$extension",
-                                storedMimeType,
-                                song.title,
-                                song.artists.joinToString(", ") {
-                                    it.name
-                                },
-                                song.album?.name,
-                            )
-                        } else if (kind == KIND_DOWNLOAD && isCustom(kind)) {
-                            publishCustomAudio(
-                                sourceFile,
-                                "$baseName$extension",
-                                storedMimeType,
-                            )
-                        } else {
-                            moveAudioToDirectory(sourceFile, cacheDir, "$baseName$extension")
-                        }
+                        moveAudioToDirectory(tempFile, cacheDir, "$safeId$extension")
                     }) { path ->
                         val now = System.currentTimeMillis()
                         val storedBytes = audioSize(path).takeIf { it >= 0 } ?: sourceBytes
@@ -1039,7 +937,7 @@ class AudioCacheManager(
                                     kind = kind,
                                 ),
                             )
-                            resource.toCachedFormatEntity(song.id, storedMimeType, storedBytes)?.let { database.dao().upsert(it) }
+                            resource.toCachedFormatEntity(song.id, storedMimeType, sourceBytes)?.let { database.dao().upsert(it) }
                             if (kind == KIND_DOWNLOAD) {
                                 database.dao().updateDownloadedInfo(song.id, true, Clock.System.now().toLocalDateTime(TimeZone.UTC))
                                 database.dao().updateCachedInfo(song.id, false)
@@ -1050,18 +948,16 @@ class AudioCacheManager(
                     }
                 storedPath
             }
-            val storedPath =
-                if (kind == KIND_CACHE) {
-                    storageLock.all {
-                        if (!cacheMayPublish() || database.dao().cachedAudio(song.id) != existing) return@all null
-                        check(sourceBytes <= maxBytes) { "Audio exceeds cache budget" }
-                        evictIfNeeded(sourceBytes, completedTemporaryBytes = sourceBytes, storageLocked = true)
-                        publish()
-                    }
-                } else {
+            if (kind == KIND_CACHE) {
+                storageLock.all {
+                    if (!cacheMayPublish() || database.dao().cachedAudio(song.id) != existing) return@all null
+                    check(sourceBytes <= maxBytes) { "Audio exceeds cache budget" }
+                    evictIfNeeded(sourceBytes, completedTemporaryBytes = sourceBytes, storageLocked = true)
                     publish()
-                } ?: return
-            scanIfShared(storedPath, storedMimeType, kind, song)
+                }
+            } else {
+                publish()
+            } ?: return
             if (kind == KIND_DOWNLOAD) {
                 downloadedArtwork.retain(song.thumbnail)
             } else if (Settings.shared.maxImageCacheSize > 0) {
@@ -1121,6 +1017,7 @@ class AudioCacheManager(
         control: AudioDownloadControl?,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
         maxBytes: Long = MAX_AUDIO_BYTES,
+        writer: DiscVault.Writer?,
     ): String {
         val contentLength =
             resource.contentLengthBytes
@@ -1154,7 +1051,8 @@ class AudioCacheManager(
                 check(it <= maxBytes) { "Audio exceeds cache budget" }
                 validateDownloadSize(tempFile, it)
             }
-            tempFile.outputStream().use { output ->
+            if (writer != null) RandomAccessFile(tempFile, "rw").use { it.setLength(0) }
+            (writer?.stream() ?: tempFile.outputStream()).use { output ->
                 body.byteStream().use { input ->
                     val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
                     var downloadedBytes = 0L
@@ -1192,6 +1090,7 @@ class AudioCacheManager(
         tempFile: File,
         control: AudioDownloadControl?,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+        writer: DiscVault.Writer?,
     ): String? {
         resource.contentLengthBytes?.let { if (!resource.useRangeChunks && it < MIN_RANGE_THRESHOLD_BYTES) return null }
         val probe = if (resource.contentLengthBytes == null) probeRange(resource, control) else null
@@ -1199,18 +1098,19 @@ class AudioCacheManager(
         if (totalBytes <= 0L || (!resource.useRangeChunks && totalBytes < MIN_RANGE_THRESHOLD_BYTES)) return null
         validateDownloadSize(tempFile, totalBytes)
 
-        val chunkSize =
+        val requestedSize =
             if (resource.useRangeChunks) {
                 resource.rangeChunkSizeBytes.coerceAtLeast(1L)
             } else {
                 resource.rangeChunkSizeBytes.coerceAtLeast(MIN_RANGE_CHUNK_BYTES)
             }
+        val chunkSize = if (writer == null) requestedSize else (requestedSize / DiscVault.BLOCK).coerceAtLeast(1L) * DiscVault.BLOCK
         val chunkCount = (totalBytes + chunkSize - 1) / chunkSize
         if (chunkCount <= 1) return null
 
         Timber.tag(TAG).d("range download start videoId=%s bytes=%d chunks=%d", resource.videoId, totalBytes, chunkCount)
         withContext(Dispatchers.IO) {
-            RandomAccessFile(tempFile, "rw").use { it.setLength(totalBytes) }
+            if (writer == null) RandomAccessFile(tempFile, "rw").use { it.setLength(totalBytes) }
         }
         val downloadedBytes = AtomicLong(0L)
         val spaceBudget = DownloadSpaceBudget(MIN_FREE_SPACE_BYTES) { tempFile.parentFile?.usableSpace ?: 0L }
@@ -1234,6 +1134,7 @@ class AudioCacheManager(
                                 spaceBudget,
                                 control,
                                 onProgress,
+                                writer,
                             )
                         synchronized(mimeType) { if (mimeType[0] == null) mimeType[0] = type }
                     }
@@ -1280,6 +1181,7 @@ class AudioCacheManager(
         spaceBudget: DownloadSpaceBudget,
         control: AudioDownloadControl?,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+        writer: DiscVault.Writer?,
     ): String? {
         var attempts = 0
         var chunkProgress = 0L
@@ -1298,11 +1200,23 @@ class AudioCacheManager(
                     check(rangeMatch.groupValues[2].toLong() == end)
                     check(rangeMatch.groupValues[3].toLong() == totalBytes)
                     check(body.contentLength().let { it < 0L || it <= expectedBytes }) { "Range response exceeded requested size" }
-                    RandomAccessFile(tempFile, "rw").use { output ->
-                        val channel = output.channel
+                    val destination =
+                        writer?.stream(start) ?: object : OutputStream() {
+                            private val file = RandomAccessFile(tempFile, "rw").apply { seek(start) }
+
+                            override fun write(value: Int) = file.write(value)
+
+                            override fun write(
+                                bytes: ByteArray,
+                                offset: Int,
+                                length: Int,
+                            ) = file.write(bytes, offset, length)
+
+                            override fun close() = file.close()
+                        }
+                    destination.use { output ->
                         body.byteStream().use { input ->
                             val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
-                            var writeOffset = start
                             var lastProgressBytes = downloadedBytes.get()
                             var chunkBytes = 0L
                             while (true) {
@@ -1319,10 +1233,7 @@ class AudioCacheManager(
                                 if (read == -1) break
                                 check(chunkBytes + read <= expectedBytes) { "Range response exceeded requested size" }
                                 spaceBudget.beforeWrite(read)
-                                val byteBuffer = ByteBuffer.wrap(buffer, 0, read)
-                                while (byteBuffer.hasRemaining()) {
-                                    writeOffset += channel.write(byteBuffer, writeOffset)
-                                }
+                                output.write(buffer, 0, read)
                                 chunkBytes += read
                                 // Retried prefixes overwrite bytes already counted by this chunk.
                                 val newBytes = (chunkBytes - chunkProgress).coerceAtLeast(0L)
@@ -1409,124 +1320,9 @@ class AudioCacheManager(
 
     private fun internalDirectory(kind: String): File = File(context.filesDir, if (kind == KIND_DOWNLOAD) "downloads" else "audio_cache")
 
-    @Suppress("DEPRECATION")
-    private fun sharedMediaDirectory(kind: String): File {
-        if (kind == KIND_DOWNLOAD) {
-            return File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), SHARED_DOWNLOAD_RELATIVE_DIR)
-        }
-        val base = context.externalMediaDirs.firstOrNull { it != null } ?: context.getExternalFilesDir(Environment.DIRECTORY_MUSIC)
-        return File(base ?: internalDirectory(kind), "Metrolist/Cache")
-    }
+    private fun audioLocation(kind: String): String = if (kind == KIND_DOWNLOAD) "DOWNLOAD_$LOCATION_INTERNAL" else LOCATION_INTERNAL
 
-    private fun audioLocation(kind: String): String =
-        when (kind) {
-            KIND_DOWNLOAD -> "DOWNLOAD_${Settings.shared.downloadLocation}"
-            else -> Settings.shared.audioCacheLocation
-        }
-
-    private fun audioDirectory(kind: String): File =
-        when (kind) {
-            KIND_DOWNLOAD -> {
-                when (Settings.shared.downloadLocation) {
-                    LOCATION_SHARED_MEDIA -> sharedMediaDirectory(kind)
-                    else -> internalDirectory(kind)
-                }
-            }
-
-            else -> {
-                when (Settings.shared.audioCacheLocation) {
-                    LOCATION_SHARED_MEDIA -> sharedMediaDirectory(kind)
-                    else -> internalDirectory(kind)
-                }
-            }
-        }.also { it.mkdirs() }
-
-    private fun isShared(kind: String): Boolean =
-        when (kind) {
-            KIND_DOWNLOAD -> Settings.shared.downloadLocation == LOCATION_SHARED_MEDIA
-            else -> Settings.shared.audioCacheLocation == LOCATION_SHARED_MEDIA
-        }
-
-    private fun isCustom(kind: String): Boolean =
-        kind == KIND_DOWNLOAD &&
-            Settings.shared.downloadLocation == LOCATION_CUSTOM &&
-            Settings.shared.customDownloadPath.isNotBlank()
-
-    private fun publishCustomAudio(
-        source: File,
-        fileName: String,
-        mimeType: String?,
-    ): String {
-        val customUriString = Settings.shared.customDownloadPath
-        if (customUriString.isBlank()) {
-            val fallbackDir = internalDirectory(KIND_DOWNLOAD)
-            return moveAudioToDirectory(source, fallbackDir, fileName)
-        }
-        val treeUri = customUriString.toUri()
-        val parentDocUri =
-            DocumentsContract.buildDocumentUriUsingTree(
-                treeUri,
-                DocumentsContract.getTreeDocumentId(treeUri),
-            )
-        val targetUri =
-            DocumentsContract.createDocument(
-                context.contentResolver,
-                parentDocUri,
-                mimeType ?: "application/octet-stream",
-                fileName,
-            ) ?: error("Could not create audio file in custom folder")
-
-        try {
-            context.contentResolver.openOutputStream(targetUri, "w")?.use { output ->
-                source.inputStream().use { input -> input.copyTo(output) }
-            } ?: error("Could not write audio to custom folder")
-            source.delete()
-            return targetUri.toString()
-        } catch (e: Exception) {
-            runCatching { DocumentsContract.deleteDocument(context.contentResolver, targetUri) }
-            throw e
-        }
-    }
-
-    private fun publishSharedAudio(
-        source: File,
-        fileName: String,
-        mimeType: String?,
-        title: String,
-        artist: String,
-        album: String?,
-    ): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return moveAudioToDirectory(source, sharedMediaDirectory(KIND_DOWNLOAD), fileName)
-        }
-        val values =
-            ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
-                put(MediaStore.Audio.Media.MIME_TYPE, mimeType ?: "application/octet-stream")
-                put(MediaStore.Audio.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MUSIC}/$SHARED_DOWNLOAD_RELATIVE_DIR")
-                put(MediaStore.Audio.Media.TITLE, title)
-                artist.takeIf(String::isNotBlank)?.let { put(MediaStore.Audio.Media.ARTIST, it) }
-                album?.takeIf(String::isNotBlank)?.let { put(MediaStore.Audio.Media.ALBUM, it) }
-                put(MediaStore.Audio.Media.IS_PENDING, 1)
-            }
-        val uri =
-            context.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: error("Could not create audio file")
-        try {
-            context.contentResolver.openOutputStream(uri, "w")?.use { output -> source.inputStream().use { it.copyTo(output) } }
-                ?: error("Could not open audio file")
-            context.contentResolver.update(
-                uri,
-                ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) },
-                null,
-                null,
-            )
-            source.delete()
-            return uri.toString()
-        } catch (e: Exception) {
-            context.contentResolver.delete(uri, null, null)
-            throw e
-        }
-    }
+    private fun audioDirectory(kind: String): File = internalDirectory(kind).also { it.mkdirs() }
 
     private fun copyAudioTo(
         sourcePath: String,
@@ -1636,32 +1432,6 @@ class AudioCacheManager(
 
     private fun isContentUri(path: String): Boolean = path.startsWith("content://")
 
-    private fun scanIfShared(
-        filePath: String,
-        mimeType: String?,
-        kind: String,
-        song: SongItem,
-    ) {
-        if (!isShared(kind) || isContentUri(filePath)) return
-        MediaScannerConnection.scanFile(context, arrayOf(filePath), arrayOf(mimeType)) { _, uri ->
-            uri ?: return@scanFile
-            runCatching {
-                val values =
-                    ContentValues().apply {
-                        put(MediaStore.Audio.Media.TITLE, song.title)
-                        song.artists.joinToString(", ") { it.name }.takeIf(String::isNotBlank)?.let {
-                            put(MediaStore.Audio.Media.ARTIST, it)
-                        }
-                        song.album
-                            ?.name
-                            ?.takeIf(String::isNotBlank)
-                            ?.let { put(MediaStore.Audio.Media.ALBUM, it) }
-                    }
-                context.contentResolver.update(uri, values, null, null)
-            }.onFailure { Timber.tag(TAG).w(it, "failed to publish downloaded audio metadata songId=%s", song.id) }
-        }
-    }
-
     private fun extensionForMimeType(mimeType: String?): String =
         when (mimeType?.lowercase()) {
             "audio/webm" -> ".webm"
@@ -1697,7 +1467,6 @@ class AudioCacheManager(
                 }
             }.getOrDefault(uriString)
 
-        private const val SHARED_DOWNLOAD_RELATIVE_DIR = "Metrolist/Downloads"
         private const val DOWNLOAD_BUFFER_BYTES = 128 * 1024
         private const val MIN_RANGE_CHUNK_BYTES = 1024 * 1024L
         private const val MIN_RANGE_THRESHOLD_BYTES = 1_536 * 1024L

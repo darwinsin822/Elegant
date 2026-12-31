@@ -1,14 +1,18 @@
 @file:Suppress("UnstableApiUsage")
 
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.instrumentation.AsmClassVisitorFactory
 import com.android.build.api.instrumentation.ClassContext
 import com.android.build.api.instrumentation.ClassData
 import com.android.build.api.instrumentation.FramesComputationMode
 import com.android.build.api.instrumentation.InstrumentationParameters
 import com.android.build.api.instrumentation.InstrumentationScope
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
@@ -26,6 +30,7 @@ import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.util.Locale
 import java.util.zip.ZipFile
+import javax.inject.Inject
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
@@ -255,7 +260,7 @@ android {
         applicationId = "com.elegant.music"
         minSdk = 24
         targetSdk = 37
-        versionCode = 162
+        versionCode = 164
         versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -282,15 +287,7 @@ android {
             keyAliasName.isNotBlank() &&
             keyPasswordVal.isNotBlank()
 
-    val metrospotKeystoreFile = file("metrospot-release.jks")
-
     signingConfigs {
-        create("metrospotRelease") {
-            storeFile = metrospotKeystoreFile
-            storePassword = System.getenv("METROSPOT_STORE_PASSWORD") ?: "metrospot2026"
-            keyAlias = System.getenv("METROSPOT_KEY_ALIAS") ?: "metrospot"
-            keyPassword = System.getenv("METROSPOT_KEY_PASSWORD") ?: "metrospot2026"
-        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = File(keystorePath)
@@ -315,7 +312,6 @@ android {
             signingConfig =
                 when {
                     hasReleaseSigning -> signingConfigs["release"]
-                    metrospotKeystoreFile.exists() -> signingConfigs["metrospotRelease"]
                     else -> null
                 }
         }
@@ -421,8 +417,47 @@ val generateAndroidStrings =
         outputDirectory.set(layout.buildDirectory.dir("generated/androidStrings/res"))
     }
 
+// The Python runtime ships ABI-specific assets outside lib/, so abiFilters alone
+// cannot remove its emulator payload. Keep the runtime's asset inventory in sync.
+@CacheableTask
+abstract class PackageArmAssets : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val inputAssets: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputAssets: DirectoryProperty
+
+    @get:Inject
+    abstract val files: FileSystemOperations
+
+    @TaskAction
+    fun packageAssets() {
+        val index = "chaquopy/build.json"
+        val metadata = JsonSlurper().parse(inputAssets.file(index).get().asFile) as Map<*, *>
+        val assets = metadata["assets"] as Map<*, *>
+        val unused = assets.keys.filterIsInstance<String>().filter {
+            it.startsWith("bootstrap-native/x86_64/") || it.endsWith("-x86_64.imy")
+        }.toSet()
+        files.sync {
+            from(inputAssets)
+            into(outputAssets)
+            exclude(unused.map { "chaquopy/$it" })
+        }
+        val updated = metadata.entries.associate { it.key.toString() to it.value }.toMutableMap()
+        updated["assets"] = assets.filterKeys { it.toString() !in unused }
+        outputAssets.file(index).get().asFile.writeText(JsonOutput.toJson(updated))
+    }
+}
+
 androidComponents {
     onVariants { variant ->
+        if (variant.buildType == "release") {
+            val armAssets = tasks.register<PackageArmAssets>("packageReleaseArmAssets")
+            variant.artifacts.use(armAssets)
+                .wiredWithDirectories(PackageArmAssets::inputAssets, PackageArmAssets::outputAssets)
+                .toTransform(SingleArtifact.ASSETS)
+        }
         variant.sources.res?.addGeneratedSourceDirectory(generateAndroidStrings, GenerateAndroidStringsTask::outputDirectory)
         variant.instrumentation.transformClassesWith(NavDisplayZIndexFallback::class.java, InstrumentationScope.ALL) {}
         variant.instrumentation.setAsmFramesComputationMode(FramesComputationMode.COMPUTE_FRAMES_FOR_INSTRUMENTED_METHODS)

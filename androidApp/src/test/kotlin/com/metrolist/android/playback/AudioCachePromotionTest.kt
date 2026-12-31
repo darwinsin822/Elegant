@@ -40,7 +40,10 @@ class AudioCachePromotionTest {
             Settings.replaceSharedForTest(Settings(MapSettings()))
             val context = RuntimeEnvironment.getApplication()
             val database = Room.inMemoryDatabaseBuilder(context, MusicDatabase::class.java).setDriver(AndroidSQLiteDriver()).build()
-            val source = File(context.cacheDir, "candidate-lookup.cache").apply { writeBytes(ByteArray(2048)) }
+            val source = File(context.cacheDir, "candidate-lookup.edc")
+            val writer = DiscVault.Writer(source, "selected", testVaultKey)
+            writer.stream().use { it.write(ByteArray(2048)) }
+            writer.finish()
             try {
                 val entry =
                     CachedAudioEntity(
@@ -48,7 +51,7 @@ class AudioCachePromotionTest {
                         "Track",
                         "Artist",
                         filePath = source.path,
-                        fileSize = 2048,
+                        fileSize = source.length(),
                         cachedAt = 1,
                         lastAccessedAt = 1,
                         cacheLocation = "INTERNAL",
@@ -82,7 +85,7 @@ class AudioCachePromotionTest {
             Settings.replaceSharedForTest(Settings(MapSettings()))
             val context = RuntimeEnvironment.getApplication()
             val database = Room.inMemoryDatabaseBuilder(context, MusicDatabase::class.java).setDriver(AndroidSQLiteDriver()).build()
-            val bytes = ByteArray(4096) { (it % 251).toByte() }
+            val bytes = ByteArray(4 * DiscVault.BLOCK) { (it % 251).toByte() }
             try {
                 for (ranged in listOf(false, true)) {
                     val requests = AtomicInteger()
@@ -127,13 +130,13 @@ class AudioCachePromotionTest {
                             mimeType = "audio/mp4",
                             requireBoundedRange = false,
                             useRangeChunks = ranged,
-                            rangeChunkSizeBytes = 1024,
+                            rangeChunkSizeBytes = DiscVault.BLOCK.toLong(),
                         )
-                    val manager = AudioCacheManager(context, database, client)
+                    val manager = AudioCacheManager(context, database, client) { testVaultKey }
                     if (ranged) {
                         manager.downloadSong(song, resource)
                         val entry = checkNotNull(database.dao().cachedAudio(song.id))
-                        assertArrayEquals(bytes, File(entry.filePath).readBytes())
+                        assertArrayEquals(bytes, File(entry.filePath).readDownload(song.id))
                         assertEquals(4, requests.get())
                         manager.removeDownload(song.id)
                     } else {
@@ -202,11 +205,11 @@ class AudioCachePromotionTest {
                         mimeType = "audio/mp4",
                         codecs = "mp4a.40.2",
                     )
-                AudioCacheManager(context, database).downloadSong(song, resource)
+                AudioCacheManager(context, database) { testVaultKey }.downloadSong(song, resource)
                 val entry = checkNotNull(database.dao().cachedAudio(song.id))
                 destination = File(entry.filePath)
                 assertEquals(KIND_DOWNLOAD, entry.kind)
-                assertArrayEquals(bytes, destination.readBytes())
+                assertArrayEquals(bytes, destination.readDownload(song.id))
                 assertFalse(source.exists())
                 assertTrue(
                     database

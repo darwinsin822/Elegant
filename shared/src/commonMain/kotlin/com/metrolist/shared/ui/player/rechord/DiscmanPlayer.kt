@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,21 +17,22 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -37,24 +40,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.metrolist.shared.generated.resources.Res
-import com.metrolist.shared.generated.resources.add_to_favorites
-import com.metrolist.shared.generated.resources.discman
+import com.metrolist.shared.generated.resources.action_like
+import com.metrolist.shared.generated.resources.appearance_player_style
+import com.metrolist.shared.generated.resources.discman_color
 import com.metrolist.shared.generated.resources.discman_color_blue
 import com.metrolist.shared.generated.resources.discman_color_cyan
 import com.metrolist.shared.generated.resources.discman_color_green
@@ -65,13 +73,10 @@ import com.metrolist.shared.generated.resources.discman_color_red
 import com.metrolist.shared.generated.resources.discman_color_turquoise
 import com.metrolist.shared.generated.resources.discman_color_violet
 import com.metrolist.shared.generated.resources.discman_color_yellow
+import com.metrolist.shared.generated.resources.discman_name
 import com.metrolist.shared.generated.resources.discman_studio
 import com.metrolist.shared.generated.resources.discman_track
-import com.metrolist.shared.generated.resources.elegant_player_skin
-import com.metrolist.shared.generated.resources.elegant_skin_default
-import com.metrolist.shared.generated.resources.elegant_skin_picture
-import com.metrolist.shared.generated.resources.elegant_skin_poster
-import com.metrolist.shared.generated.resources.elegant_skin_vinyl
+import com.metrolist.shared.generated.resources.live
 import com.metrolist.shared.generated.resources.lyrics
 import com.metrolist.shared.generated.resources.more_options
 import com.metrolist.shared.generated.resources.next
@@ -79,395 +84,377 @@ import com.metrolist.shared.generated.resources.pause
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.previous
 import com.metrolist.shared.generated.resources.queue
-import com.metrolist.shared.generated.resources.remove_from_favorites
-import com.metrolist.shared.generated.resources.repeat_mode_all
-import com.metrolist.shared.generated.resources.repeat_mode_off
-import com.metrolist.shared.generated.resources.repeat_mode_one
+import com.metrolist.shared.generated.resources.repeat
 import com.metrolist.shared.generated.resources.shuffle
-import com.metrolist.shared.generated.resources.unknown_artist
+import com.metrolist.shared.generated.resources.unlike
+import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.icons.MetrolistIcons
-import com.metrolist.shared.ui.player.LocalPlayerContentActive
-import kotlin.math.abs
-import kotlin.math.exp
+import com.metrolist.shared.viewmodels.PlayerViewModel
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
-internal val MetroChordPlayerSkin.label: StringResource
-    get() =
-        when (this) {
-            MetroChordPlayerSkin.DEFAULT -> Res.string.elegant_skin_default
-            MetroChordPlayerSkin.VINYL -> Res.string.elegant_skin_vinyl
-            MetroChordPlayerSkin.PICTURE_DISC -> Res.string.elegant_skin_picture
-            MetroChordPlayerSkin.POSTER -> Res.string.elegant_skin_poster
-            MetroChordPlayerSkin.DISCMAN -> Res.string.discman
-        }
+private val accents =
+    listOf(
+        Color(0xFF00E5FF) to Res.string.discman_color_cyan,
+        Color(0xFFA855F7) to Res.string.discman_color_violet,
+        Color(0xFFFF1493) to Res.string.discman_color_pink,
+        Color(0xFF39FF14) to Res.string.discman_color_green,
+        Color(0xFF2979FF) to Res.string.discman_color_blue,
+        Color(0xFFFF6D00) to Res.string.discman_color_orange,
+        Color(0xFFFFEA00) to Res.string.discman_color_yellow,
+        Color(0xFFFF1744) to Res.string.discman_color_red,
+        Color(0xFF00FFB2) to Res.string.discman_color_turquoise,
+        Color(0xFFF500FF) to Res.string.discman_color_magenta,
+    )
 
-enum class DiscmanLight(
-    val color: Color,
-    val label: StringResource,
-) {
-    CYAN(Color(0xFF00E5FF), Res.string.discman_color_cyan),
-    VIOLET(Color(0xFFA855F7), Res.string.discman_color_violet),
-    PINK(Color(0xFFFF1493), Res.string.discman_color_pink),
-    GREEN(Color(0xFF39FF14), Res.string.discman_color_green),
-    BLUE(Color(0xFF2979FF), Res.string.discman_color_blue),
-    ORANGE(Color(0xFFFF6D00), Res.string.discman_color_orange),
-    YELLOW(Color(0xFFFFEA00), Res.string.discman_color_yellow),
-    RED(Color(0xFFFF1744), Res.string.discman_color_red),
-    TURQUOISE(Color(0xFF00FFB2), Res.string.discman_color_turquoise),
-    MAGENTA(Color(0xFFF500FF), Res.string.discman_color_magenta),
-}
-
-internal data class DiscmanControls(
-    val queueIndex: Int,
-    val shuffle: Boolean,
-    val repeatMode: Int,
-    val seekable: Boolean,
-    val onShuffle: () -> Unit,
-    val onRepeat: () -> Unit,
-)
-
-internal val LocalDiscmanControls = compositionLocalOf<DiscmanControls?> { null }
+private val buttonFace = Brush.verticalGradient(listOf(Color(0xFF45464D), Color(0xFF16171B), Color.Black))
+private val panelShape = RoundedCornerShape(32.dp)
 
 @Composable
 internal fun DiscmanPlayer(
-    controls: DiscmanControls,
-    light: Color,
-    artwork: String?,
-    title: String,
+    uiState: PlayerViewModel.PlayerUiState,
+    viewModel: PlayerViewModel,
+    song: PlayerViewModel.SongUiModel?,
     artist: String,
-    playing: Boolean,
     liked: Boolean,
-    rpmDegreesPerSecond: Float,
-    progress: Float,
-    elapsed: String,
-    duration: String,
-    onSeek: (Float) -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onPlayPause: () -> Unit,
-    onLike: () -> Unit,
-    onSkin: () -> Unit,
-    onStudio: () -> Unit,
+    position: Long,
+    duration: Long,
+    studio: ReChordStudioState,
+    tracks: List<LookAheadTrackStatus>,
+    onStudioChange: (ReChordStudioState) -> Unit,
+    onSwitchSkin: () -> Unit,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
     onMore: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(
-        Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding(),
-        contentAlignment = Alignment.Center,
-    ) {
-        val wide = maxWidth > maxHeight && maxWidth >= 584.dp && maxHeight >= 248.dp
-        val deckWidth = if (wide) maxWidth * 0.49f else maxWidth
-        val deckHeight = if (wide) maxHeight else (maxHeight - 280.dp).coerceAtLeast(260.dp)
-        val diameter = minOf(deckWidth, deckHeight, 620.dp)
-        val deck = @Composable {
-            Box(Modifier.size(deckWidth, diameter), contentAlignment = Alignment.Center) {
-                DiscmanDeck(diameter, light, artwork, playing, rpmDegreesPerSecond, elapsed, controls, onPrevious, onNext)
-                IconButton(
-                    onClick = onSkin,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 8.dp)
-                            .size(48.dp)
-                            .background(charcoal, CircleShape)
-                            .border(1.dp, light, CircleShape),
-                ) {
-                    Icon(MetrolistIcons.Outlined.Palette, stringResource(Res.string.elegant_player_skin), tint = light)
-                }
+    val selected = Settings.shared.discmanAccent.takeIf { it in accents.indices } ?: 0
+    val accent = accents[selected].first
+    var paletteOpen by remember { mutableStateOf(false) }
+    var studioOpen by remember { mutableStateOf(false) }
+    val live = uiState.isResourceLive
+    val progress = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    var seeking by remember(song?.id) { mutableStateOf<Float?>(null) }
+    val elapsed = if (live) stringResource(Res.string.live) else formatElegantTime(seeking?.let { (it * duration).toLong() } ?: position)
+    val deck: @Composable (Dp) -> Unit = { diameter ->
+        Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
+            DiscHousing(accent, song?.thumbnail, song?.id, uiState.isPlaying, studio.vinyl.rpm.degreesPerSecond)
+            Text(
+                stringResource(Res.string.discman_name),
+                color = Color.White,
+                fontSize = (diameter.value * 0.056f).sp,
+                fontWeight = FontWeight.Black,
+                fontStyle = FontStyle.Italic,
+                modifier = Modifier.offset(y = -diameter * 0.405f),
+            )
+            DeckButton(MetrolistIcons.Outlined.Palette, Res.string.discman_color, Modifier.align(Alignment.TopEnd), accent, true) {
+                paletteOpen = true
             }
-        }
-        val panel = @Composable {
+            val x = diameter * 0.37f
+            val y = diameter * 0.205f
+            DeckButton(
+                MetrolistIcons.Filled.Shuffle,
+                Res.string.shuffle,
+                Modifier.offset(-x, -y),
+                if (uiState.isShuffleOn) accent else Color.White,
+                uiState.isShuffleOn,
+                viewModel::toggleShuffle,
+            )
+            DeckButton(MetrolistIcons.Rounded.SkipPrevious, Res.string.previous, Modifier.offset(x, -y), onClick = viewModel::previous)
+            DeckButton(MetrolistIcons.Rounded.SkipNext, Res.string.next, Modifier.offset(x, y), onClick = viewModel::next)
+            DeckButton(
+                if (uiState.repeatMode == 1) MetrolistIcons.Filled.RepeatOne else MetrolistIcons.Filled.Repeat,
+                Res.string.repeat,
+                Modifier.offset(-x, y),
+                if (uiState.repeatMode != 0) accent else Color.White,
+                uiState.repeatMode != 0,
+                viewModel::toggleRepeat,
+            )
             Column(
                 Modifier
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-                    .background(Brush.verticalGradient(listOf(charcoal, Color.Black)), RoundedCornerShape(30.dp))
-                    .border(1.dp, steel.copy(alpha = 0.45f), RoundedCornerShape(30.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .align(Alignment.CenterStart)
+                    .padding(start = 3.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black)
+                    .border(1.dp, Color.DarkGray, RoundedCornerShape(6.dp))
+                    .padding(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(60.dp).clip(RoundedCornerShape(9.dp))) { ReChordCover(artwork) }
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(
-                            title,
-                            color = Color.White,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            artist.ifBlank { stringResource(Res.string.unknown_artist) },
-                            color = Color.LightGray,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = onLike) {
-                        Icon(
-                            if (liked) MetrolistIcons.Rounded.Favorite else MetrolistIcons.Rounded.FavoriteBorder,
-                            stringResource(if (liked) Res.string.remove_from_favorites else Res.string.add_to_favorites),
-                            tint = if (liked) light else Color.White,
-                        )
-                    }
-                }
-                Slider(
-                    value = progress,
-                    onValueChange = onSeek,
-                    enabled = controls.seekable,
-                    colors = SliderDefaults.colors(thumbColor = light, activeTrackColor = light, inactiveTrackColor = Color.DarkGray),
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(elapsed, color = light, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                    Text(duration, color = Color.LightGray, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
-                }
-                Row(
-                    Modifier.fillMaxWidth().height(84.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    DiscmanKey(MetrolistIcons.Outlined.Lyrics, Res.string.lyrics, onLyrics)
-                    DiscmanKey(MetrolistIcons.Rounded.SkipPrevious, Res.string.previous, onPrevious)
-                    DiscmanKey(
-                        if (playing) MetrolistIcons.Rounded.Pause else MetrolistIcons.Rounded.PlayArrow,
-                        if (playing) Res.string.pause else Res.string.play,
-                        onPlayPause,
-                        size = 72.dp,
-                        glow = light,
+                if (uiState.currentQueueIndex >= 0) {
+                    Text(
+                        stringResource(Res.string.discman_track, (uiState.currentQueueIndex + 1).toString().padStart(2, '0')),
+                        color = accent,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
                     )
-                    DiscmanKey(MetrolistIcons.Rounded.SkipNext, Res.string.next, onNext)
-                    DiscmanKey(MetrolistIcons.AutoMirrored.Filled.QueueMusic, Res.string.queue, onQueue)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    IconButton(onClick = onStudio) {
-                        Icon(MetrolistIcons.Outlined.Equalizer, stringResource(Res.string.discman_studio), tint = Color.White)
-                    }
-                    IconButton(onClick = onMore) {
-                        Icon(MetrolistIcons.Rounded.MoreVert, stringResource(Res.string.more_options), tint = Color.White)
-                    }
-                }
-            }
-        }
-        if (wide) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                deck()
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                    panel()
-                }
-            }
-        } else {
-            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                deck()
-                panel()
+                Text(elapsed, color = accent, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
             }
         }
     }
+    val controls: @Composable (Modifier) -> Unit = { panel ->
+        Column(
+            panel
+                .clip(panelShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF18181B), Color.Black)))
+                .border(1.dp, Color(0xFF35353B), panelShape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    url = song?.thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)),
+                )
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(
+                        song?.title.orEmpty(),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(artist, color = Color.LightGray, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(
+                    if (liked) MetrolistIcons.Filled.Favorite else MetrolistIcons.Outlined.FavoriteBorder,
+                    stringResource(if (liked) Res.string.unlike else Res.string.action_like),
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = viewModel::toggleLike)
+                        .padding(10.dp),
+                    tint = if (liked) accent else Color.White,
+                )
+            }
+            Slider(
+                value = seeking ?: progress,
+                enabled = !live && duration > 0,
+                onValueChange = { seeking = it },
+                onValueChangeFinished = {
+                    seeking?.let { viewModel.seekToPosition((it * duration).toLong()) }
+                    seeking = null
+                },
+                colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent, inactiveTrackColor = Color.DarkGray),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(elapsed, color = accent, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+                if (!live) Text(formatElegantTime(duration), color = Color.LightGray, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DeckButton(MetrolistIcons.Filled.Lyrics, Res.string.lyrics, onClick = onLyrics)
+                DeckButton(MetrolistIcons.Rounded.SkipPrevious, Res.string.previous, onClick = viewModel::previous)
+                DeckButton(
+                    if (uiState.isPlaying) MetrolistIcons.Filled.Pause else MetrolistIcons.Filled.PlayArrow,
+                    if (uiState.isPlaying) Res.string.pause else Res.string.play,
+                    Modifier.size(64.dp).drawWithCache {
+                        val radius = size.width * 0.89f
+                        val glow = Brush.radialGradient(listOf(accent.copy(alpha = 0.75f), Color.Transparent), radius = radius)
+                        onDrawBehind { drawCircle(glow, radius) }
+                    },
+                    accent,
+                    true,
+                    viewModel::togglePlayPause,
+                )
+                DeckButton(MetrolistIcons.Rounded.SkipNext, Res.string.next, onClick = viewModel::next)
+                DeckButton(MetrolistIcons.AutoMirrored.Filled.QueueMusic, Res.string.queue, onClick = onQueue)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                DeckButton(MetrolistIcons.Outlined.Equalizer, Res.string.discman_studio, onClick = { studioOpen = true })
+                DeckButton(MetrolistIcons.Outlined.Album, Res.string.appearance_player_style, onClick = onSwitchSkin)
+                DeckButton(MetrolistIcons.Outlined.MoreVert, Res.string.more_options, onClick = onMore)
+            }
+        }
+    }
+    BoxWithConstraints(
+        modifier
+            .background(Color.Black)
+            .pointerInput(Unit) {}
+            .safeDrawingPadding()
+            .padding(8.dp),
+    ) {
+        val wide = maxWidth > maxHeight && maxWidth >= 560.dp
+        val gap = if (maxHeight < 540.dp) 16.dp else 24.dp
+        val diameter =
+            minOf(
+                if (wide) minOf((maxWidth - gap) / 2, maxWidth - gap - 280.dp) else maxWidth,
+                (if (wide) maxHeight else maxHeight - gap - 272.dp).coerceIn(236.dp, 520.dp),
+            )
+        if (wide) {
+            Row(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                deck(diameter)
+                Spacer(Modifier.width(gap))
+                controls(Modifier.weight(1f).widthIn(max = 480.dp))
+            }
+        } else {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                deck(diameter)
+                Spacer(Modifier.height(gap))
+                controls(Modifier.widthIn(max = 480.dp).fillMaxWidth())
+            }
+        }
+    }
+    if (paletteOpen) {
+        DiscmanColors(selected) { choice ->
+            if (choice != null) Settings.shared.discmanAccent = choice
+            paletteOpen = false
+        }
+    }
+    if (studioOpen) {
+        ReChordAudioStudioDialog(
+            studioState = studio,
+            lookAheadTracks = tracks,
+            currentProgress = progress,
+            accentColor = accent,
+            onUpdateState = onStudioChange,
+            onDismiss = { studioOpen = false },
+        )
+    }
 }
 
-private val steel = Color(0xFF555961)
-private val charcoal = Color(0xFF16171A)
-private val rim = Brush.sweepGradient(listOf(charcoal, steel, Color.Black, Color.LightGray, charcoal, steel, charcoal))
-
 @Composable
-private fun DiscmanDeck(
-    diameter: Dp,
-    light: Color,
-    artwork: String?,
+private fun DiscHousing(
+    accent: Color,
+    url: String?,
+    id: String?,
     playing: Boolean,
-    rpmDegreesPerSecond: Float,
-    elapsed: String,
-    controls: DiscmanControls,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
+    speed: Float,
 ) {
+    var angle by remember(id) { mutableFloatStateOf(0f) }
+    LaunchedEffect(id, playing, speed) {
+        if (playing) {
+            var previous = withFrameNanos { it }
+            while (true) {
+                withFrameNanos { now ->
+                    angle = (angle + (now - previous).coerceAtMost(80_000_000L) / 1_000_000_000f * speed) % 360f
+                    previous = now
+                }
+            }
+        }
+    }
     Box(
-        Modifier.size(diameter).drawWithCache {
-            val r = size.minDimension / 2
-            val shell =
-                Brush.linearGradient(
-                    0f to charcoal,
-                    0.23f to steel,
-                    0.45f to charcoal,
-                    0.77f to Color.Black,
-                    1f to steel,
+        Modifier.fillMaxSize().drawWithCache {
+            val radius = size.minDimension / 2
+            val metal =
+                Brush.sweepGradient(
+                    listOf(Color.Black, Color(0xFF31313A), Color.Black, Color(0xFF585A62), Color(0xFF17181E), Color.Black),
                 )
-            val lid = Brush.verticalGradient(listOf(steel, charcoal, Color.Black), endY = r * 0.43f)
-            val neon =
+            val ring =
                 Brush.radialGradient(
-                    0.64f to Color.Transparent,
-                    0.78f to light.copy(alpha = 0.6f),
-                    1f to Color.Transparent,
-                    radius = r * 0.84f,
+                    0f to Color.Black,
+                    0.58f to Color.Black,
+                    0.66f to accent,
+                    0.72f to accent.copy(alpha = 0.45f),
+                    0.89f to Color.Transparent,
+                    radius = radius,
                 )
             onDrawBehind {
-                drawCircle(rim, r * 0.995f)
-                drawCircle(Color.Black, r * 0.974f)
-                drawCircle(shell, r * 0.955f)
-                drawCircle(rim, r * 0.92f, style = Stroke(r * 0.006f))
-                drawArc(lid, 216f, 108f, false, Offset(r * 0.07f, r * 0.07f), size * 0.93f)
-                drawLine(Color.Black, Offset(r * 0.25f, r * 0.45f), Offset(r * 1.75f, r * 0.45f), r * 0.012f)
-                drawCircle(rim, r * 0.713f)
-                drawCircle(Color.Black, r * 0.699f)
-                drawCircle(neon, r * 0.84f)
-                drawCircle(light, r * 0.658f, style = Stroke(r * 0.026f))
-                drawCircle(lerp(light, Color.White, 0.65f), r * 0.66f, style = Stroke(r * 0.006f))
-                drawCircle(Color.Black, r * 0.63f)
-                drawCircle(rim, r * 0.617f)
+                drawCircle(metal, radius)
+                drawCircle(Color.Black, radius * 0.975f, style = Stroke(radius * 0.024f))
+                drawCircle(Color.White.copy(alpha = 0.15f), radius * 0.95f, style = Stroke(1.dp.toPx()))
+                drawCircle(ring, radius)
+                drawCircle(accent, radius * 0.66f, style = Stroke(4.dp.toPx()))
+                drawCircle(Color.White.copy(alpha = 0.8f), radius * 0.66f, style = Stroke(1.dp.toPx()))
+                drawCircle(Color.Black, radius * 0.635f)
             }
         },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            stringResource(Res.string.discman),
-            Modifier.align(Alignment.TopCenter).padding(top = diameter * 0.061f),
-            color = Color.White,
-            fontWeight = FontWeight.Black,
-            fontStyle = FontStyle.Italic,
-            fontSize = (diameter.value * 0.056f).sp,
-            letterSpacing = 1.sp,
-            maxLines = 1,
+        AsyncImage(
+            url = url,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier =
+                Modifier
+                    .fillMaxSize(0.61f)
+                    .graphicsLayer {
+                        rotationZ =
+                            angle
+                    }.clip(CircleShape),
         )
-        DiscmanDisc(diameter * 0.604f, artwork, playing && LocalPlayerContentActive.current, rpmDegreesPerSecond)
-        val x = diameter * 0.37f
-        val y = diameter * 0.19f
-        Box(Modifier.offset(-x, -y)) {
-            DiscmanKey(
-                MetrolistIcons.Rounded.Shuffle,
-                Res.string.shuffle,
-                controls.onShuffle,
-                tint = if (controls.shuffle) light else Color.White,
-            )
-        }
-        Box(Modifier.offset(-x, y)) {
-            DiscmanKey(
-                if (controls.repeatMode == 1) MetrolistIcons.Rounded.RepeatOne else MetrolistIcons.Rounded.Repeat,
-                when (controls.repeatMode) {
-                    1 -> Res.string.repeat_mode_one
-                    2 -> Res.string.repeat_mode_all
-                    else -> Res.string.repeat_mode_off
-                },
-                controls.onRepeat,
-                tint = if (controls.repeatMode == 0) Color.White else light,
-            )
-        }
-        Box(Modifier.offset(x, -y)) { DiscmanKey(MetrolistIcons.Rounded.SkipPrevious, Res.string.previous, onPrevious) }
-        Box(Modifier.offset(x, y)) { DiscmanKey(MetrolistIcons.Rounded.SkipNext, Res.string.next, onNext) }
-        // The inset LCD scales with the shell; the panel below uses system text scaling.
-        val lcdScale = (diameter.value / 340f).coerceAtMost(1.3f) / LocalDensity.current.fontScale
-        Column(
-            Modifier
-                .offset(x = -diameter * 0.395f)
-                .background(rim, RoundedCornerShape(6.dp))
-                .padding(2.dp)
-                .background(Color.Black, RoundedCornerShape(4.dp))
-                .padding(4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Box(
+            Modifier.fillMaxSize(0.19f).background(Color.Black.copy(alpha = 0.65f), CircleShape).border(1.dp, Color.DarkGray, CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
-            if (controls.queueIndex >= 0) {
-                Text(
-                    stringResource(Res.string.discman_track, (controls.queueIndex + 1).toString().padStart(2, '0')),
-                    fontFamily = FontFamily.Monospace,
-                    color = light,
-                    fontSize = (10 * lcdScale).sp,
-                    lineHeight = (12 * lcdScale).sp,
-                )
-            }
-            Text(
-                elapsed,
-                fontFamily = FontFamily.Monospace,
-                color = light,
-                fontSize = (minOf(14f, 88f / elapsed.length.coerceAtLeast(1)) * lcdScale).sp,
-                lineHeight = (16 * lcdScale).sp,
-            )
+            Box(Modifier.fillMaxSize(0.72f).background(Color.Black, CircleShape).border(2.dp, Color.DarkGray, CircleShape))
         }
     }
 }
 
 @Composable
-private fun DiscmanDisc(
-    size: Dp,
-    artwork: String?,
-    spinning: Boolean,
-    rpmDegreesPerSecond: Float,
-) {
-    var angle by remember(artwork) { mutableFloatStateOf(0f) }
-    var velocity by remember(artwork) { mutableFloatStateOf(0f) }
-    LaunchedEffect(artwork, spinning, rpmDegreesPerSecond) {
-        if (!spinning && abs(velocity) < 0.05f) {
-            velocity = 0f
-            return@LaunchedEffect
-        }
-        var previous = withFrameNanos { it }
-        while (spinning || abs(velocity) >= 0.05f) {
-            val now = withFrameNanos { it }
-            val elapsedSeconds = ((now - previous) / 1_000_000_000f).coerceIn(0f, 0.05f)
-            previous = now
-            val target = if (spinning) rpmDegreesPerSecond else 0f
-            val response = if (spinning) 2.6f else 2.1f
-            val blend = 1f - exp(-elapsedSeconds * response)
-            velocity += (target - velocity) * blend
-            angle = (angle + velocity * elapsedSeconds) % 360f
-        }
-        velocity = 0f
-    }
-    Box(Modifier.size(size).clip(CircleShape), contentAlignment = Alignment.Center) {
-        Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = angle }) { ReChordCover(artwork) }
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.sweepGradient(
-                    listOf(
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.19f),
-                        Color.Transparent,
-                        Color.Transparent,
-                        Color.White.copy(alpha = 0.15f),
-                        Color.Transparent,
-                    ),
-                ),
-            ),
-        )
-        Box(
-            Modifier
-                .size(size * 0.32f)
-                .background(Color.Black.copy(alpha = 0.72f), CircleShape)
-                .border(1.dp, rim, CircleShape),
-        )
-        Box(Modifier.size(size * 0.24f).background(Color.Black, CircleShape).border(2.dp, rim, CircleShape))
-    }
-}
-
-@Composable
-private fun DiscmanKey(
+private fun DeckButton(
     icon: ImageVector,
     label: StringResource,
-    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     tint: Color = Color.White,
-    size: Dp = 48.dp,
-    glow: Color? = null,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
 ) {
     Box(
-        Modifier
-            .size(size)
-            .drawWithCache {
-                val halo = glow?.let { Brush.radialGradient(listOf(it, it.copy(alpha = 0f)), radius = this.size.width * 0.75f) }
-                onDrawBehind {
-                    if (halo != null) drawCircle(halo, radius = this.size.width * 0.75f)
-                }
-            }.clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(3.dp)
-            .background(Brush.verticalGradient(listOf(steel, charcoal, Color.Black)), CircleShape)
-            .border(1.dp, rim, CircleShape),
+        modifier
+            .size(
+                48.dp,
+            ).clip(
+                CircleShape,
+            ).background(
+                buttonFace,
+            ).border(1.dp, if (highlighted) tint else Color(0xFF343438), CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (glow != null) {
-            Box(Modifier.fillMaxSize().border(2.dp, glow, CircleShape))
+        Icon(icon, stringResource(label), Modifier.fillMaxSize(0.56f), tint = tint)
+    }
+}
+
+@Composable
+private fun DiscmanColors(
+    selected: Int,
+    onDismiss: (Int?) -> Unit,
+) {
+    Dialog(onDismissRequest = { onDismiss(null) }) {
+        Column(
+            Modifier
+                .clip(panelShape)
+                .background(Color(0xFF18181B))
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(stringResource(Res.string.discman_color), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            FlowRow(maxItemsInEachRow = 5, horizontalArrangement = Arrangement.Center) {
+                accents.forEachIndexed { index, (color, label) ->
+                    val description = stringResource(label)
+                    val outline = if (index == selected) Color.White else Color.Transparent
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .semantics {
+                                contentDescription = description
+                            }.selectable(index == selected, role = Role.RadioButton, onClick = { onDismiss(index) })
+                            .padding(4.dp)
+                            .border(2.dp, outline, CircleShape)
+                            .padding(4.dp)
+                            .background(color, CircleShape),
+                    )
+                }
+            }
+            Text(stringResource(accents[selected].second), color = Color.White, textAlign = TextAlign.Center)
         }
-        Icon(icon, stringResource(label), tint = glow ?: tint, modifier = Modifier.size(size * 0.52f))
     }
 }

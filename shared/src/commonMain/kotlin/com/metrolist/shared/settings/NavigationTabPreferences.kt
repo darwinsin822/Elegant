@@ -15,6 +15,7 @@ fun defaultOpenTabRoot(current: String): String =
     when (current) {
         "SEARCH" -> "SEARCH"
         "LOCAL_MUSIC" -> "LOCAL_MUSIC"
+        "DOWNLOADS" -> "DOWNLOADS"
         in libraryStartupTabs -> "LIBRARY"
         else -> "HOME"
     }
@@ -27,6 +28,10 @@ fun defaultOpenTabScreen(current: String): Screen =
 
         "LOCAL_MUSIC" -> {
             Screen.LocalMusic
+        }
+
+        "DOWNLOADS" -> {
+            Screen.AutoPlaylist("downloaded")
         }
 
         "MYSTERIOUS" -> {
@@ -48,6 +53,7 @@ fun normalizeDefaultOpenTab(
     showSearch: Boolean,
     showLibrary: Boolean,
     showLocalMusic: Boolean = false,
+    showDownloads: Boolean = false,
 ): String {
     val tab = current.takeUnless { it == "SONGS" } ?: "LIBRARY"
     val currentCategory =
@@ -56,9 +62,10 @@ fun normalizeDefaultOpenTab(
             "SEARCH" -> 1
             in libraryStartupTabs -> 2
             "LOCAL_MUSIC" -> 3
+            "DOWNLOADS" -> 4
             else -> -1
         }
-    val visible = listOf(showHome, showSearch, showLibrary, showLocalMusic)
+    val visible = listOf(showHome, showSearch, showLibrary, showLocalMusic, showDownloads)
     if (currentCategory in visible.indices && visible[currentCategory]) return tab
 
     repeat(visible.size) { offset ->
@@ -68,7 +75,8 @@ fun normalizeDefaultOpenTab(
                 0 -> "HOME"
                 1 -> "SEARCH"
                 2 -> "LIBRARY"
-                else -> "LOCAL_MUSIC"
+                3 -> "LOCAL_MUSIC"
+                else -> "DOWNLOADS"
             }
         }
     }

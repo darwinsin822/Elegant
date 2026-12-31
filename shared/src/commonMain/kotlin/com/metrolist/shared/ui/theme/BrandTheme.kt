@@ -25,4 +25,5 @@ enum class BrandTheme(
     DEEZER(isDarkOnly = true, supportsPureBlack = false),
     TIDAL(isDarkOnly = true),
     APPLE_MUSIC,
+    OBSIDIAN_GOLD(isDarkOnly = true),
 }

@@ -79,8 +79,6 @@ data class GitHubRelease(
                     listOf(
                         "Elegant-android-$version.apk",
                         "Elegant-android-$version-universal.apk",
-                        "metrolist-android-$version.apk",
-                        "metrolist-android-$version-universal.apk",
                     )
             return preferredNames.firstNotNullOfOrNull { preferred ->
                 candidates.singleOrNull { it.name.equals(preferred, ignoreCase = true) }
@@ -259,20 +257,20 @@ object AppUpdateManager {
                     val publicReleases =
                         allReleases
                             .filter { release -> !release.draft && ReleaseVersion.parse(release.tagName) != null }
-                            .sortedWith { left, right -> compareVersions(right.version, left.version) }
+                            .sortedByDescending { it.publishedAt }
                     mutableReleases.value = publicReleases
                     if (!crashRecovery) Settings.shared.cachedUpdateReleasesJson = json.encodeToString(publicReleases)
                     val now = System.currentTimeMillis()
                     if (!crashRecovery) Settings.shared.lastUpdateCheckTimestamp = now
                     val update =
-                        publicReleases.firstOrNull { release ->
-                            (crashRecovery || release.isPublishedStable) &&
-                                compareVersions(release.version, currentVersion) > 0
-                        } ?: allReleases.firstOrNull(GitHubRelease::isNightly)?.takeIf { nightly ->
-                            // A crash offers the nightly even on the stable channel, since it may already carry the fix.
-                            (crashRecovery || followsNightlyUpdates(Settings.shared.updateChannel, currentVersion)) &&
-                                isNewNightly(nightly, confirm = !crashRecovery)
-                        }
+                        publicReleases
+                            .filter { isUpgrade(it, currentVersion, crashRecovery) }
+                            .maxWithOrNull { left, right -> compareVersions(left.version, right.version) }
+                            ?: allReleases.firstOrNull(GitHubRelease::isNightly)?.takeIf { nightly ->
+                                // A crash offers the nightly even on the stable channel, since it may already carry the fix.
+                                (crashRecovery || followsNightlyUpdates(Settings.shared.updateChannel, currentVersion)) &&
+                                    isNewNightly(nightly, confirm = !crashRecovery)
+                            }
                     if (!crashRecovery) Settings.shared.cachedAvailableUpdateJson = update?.let { json.encodeToString(it) }.orEmpty()
                     mutableState.value = if (update == null) AppUpdateState.UpToDate(now) else AppUpdateState.Available(update)
                     if (update != null && notify && !crashRecovery) notifyAvailable(context, update)
@@ -456,7 +454,7 @@ object AppUpdateManager {
                 if (it.isNightly) {
                     followsNightlyUpdates(Settings.shared.updateChannel, currentVersion) && isNewNightly(it, confirm = true)
                 } else {
-                    it.isPublishedStable && compareVersions(it.version, currentVersion) > 0
+                    isUpgrade(it, currentVersion)
                 }
             }
 
@@ -547,6 +545,11 @@ object AppUpdateManager {
             val archive = packageManager.getPackageArchiveInfo(file.absolutePath, flags) ?: return false
             if (archive.packageName != context.packageName) return false
             val installed = packageManager.getPackageInfo(context.packageName, flags)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                if (archive.longVersionCode < installed.longVersionCode) return false
+            } else if (archive.versionCode < installed.versionCode) {
+                return false
+            }
             signerDigestsMatch(
                 installedCurrentSigners = installed.currentSignerBytes(),
                 archiveCurrentSigners = archive.currentSignerBytes(),
@@ -584,6 +587,15 @@ object AppUpdateManager {
 
     private fun sha256(value: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(value).joinToString("") { "%02x".format(it) }
 
+    // Releases before the numbering reset used Elegant-v14.*.apk, not the Android asset convention.
+    internal fun isUpgrade(
+        release: GitHubRelease,
+        installed: String,
+        crashRecovery: Boolean = false,
+    ): Boolean =
+        !release.draft && (crashRecovery || release.isPublishedStable) &&
+            release.apk != null && compareVersions(release.version, installed) > 0
+
     internal fun compareVersions(
         left: String,
         right: String,
@@ -595,13 +607,10 @@ object AppUpdateManager {
 }
 
 private const val CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
-private const val CACHE_SOURCE = "github-releases-elegant-v1"
+private const val CACHE_SOURCE = "github-releases-elegant-android-v2"
 private val PREFERRED_APK_NAMES =
     listOf(
         "Elegant-release.apk",
-        "Elegant.apk",
-        "Elegant-Android-release.apk",
-        "androidApp-release.apk",
         "Elegant.apk",
         "Elegant-Android-release.apk",
         "nightly-Elegant-Android-release.apk",

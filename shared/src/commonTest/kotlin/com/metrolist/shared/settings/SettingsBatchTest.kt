@@ -1,7 +1,5 @@
 package com.metrolist.shared.settings
 
-import com.metrolist.shared.ui.player.rechord.DiscmanLight
-import com.metrolist.shared.ui.player.rechord.MetroChordPlayerSkin
 import com.russhwolf.settings.MapSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,33 +8,6 @@ import kotlin.test.assertFalse
 import com.russhwolf.settings.Settings as KmpSettings
 
 class SettingsBatchTest {
-    @Test
-    fun lyricsScreenPreferencePersistsIndependentlyOfPlayerMode() {
-        val store = MapSettings()
-        val settings = Settings(store)
-        assertFalse(settings.keepScreenOnDuringLyrics)
-        settings.keepScreenOnMode = KeepScreenOnMode.PLAYER
-        settings.keepScreenOnDuringLyrics = true
-        val restored = Settings(store)
-        assertEquals(true, restored.keepScreenOnDuringLyrics)
-        assertEquals(KeepScreenOnMode.PLAYER, restored.keepScreenOnMode)
-        restored.keepScreenOnDuringLyrics = false
-        assertFalse(Settings(store).keepScreenOnDuringLyrics)
-    }
-
-    @Test
-    fun discmanSkinAndAccentPersistAcrossRestart() {
-        val store = MapSettings()
-        val settings = Settings(store)
-        assertEquals(10, DiscmanLight.entries.size)
-        settings.elegantPlayerSkin = MetroChordPlayerSkin.DISCMAN
-        settings.discmanLight = DiscmanLight.MAGENTA
-        val restored = Settings(store)
-        assertEquals(MetroChordPlayerSkin.DISCMAN, restored.elegantPlayerSkin)
-        assertEquals(DiscmanLight.MAGENTA, restored.discmanLight)
-        assertEquals(DiscmanLight.entries.size, DiscmanLight.entries.map { it.color }.toSet().size)
-    }
-
     @Test
     fun migratedStartupPreservesPhotoCacheAndBatchesObsoleteKeyRemoval() {
         val backing = MapSettings()

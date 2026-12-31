@@ -1,5 +1,9 @@
 # Audio cache and downloads
 
+## Elegant Disc for Android
+
+Completed downloads live in private `files/downloads` as `.edc` files. The transfer writes encrypted blocks directly to a temporary file there. Each 64 KiB block has its own provider-generated 12-byte IV and 16-byte GCM tag. Associated data binds the random file identity, block number and track ID. A separate authenticated header records the format and final plaintext length. The player reads one authenticated block at a time, including after a seek. Android Keystore owns the installation-specific AES-256 key. The optional playback cache is separate and disabled by default.
+
 ## Ownership and publication
 
 Playback captures, pre-cache and manual downloads share storage rules. Publish only validated complete audio. Keep temporary files separate from visible entries and replace metadata and files together. Cancellation, cache clear or disabling caching must invalidate pending publication.

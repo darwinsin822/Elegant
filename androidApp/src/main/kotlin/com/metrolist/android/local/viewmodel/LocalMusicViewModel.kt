@@ -27,11 +27,13 @@ import com.metrolist.android.local.model.LocalFolder
 import com.metrolist.android.local.model.LocalScanResult
 import com.metrolist.android.local.model.LocalSortOrder
 import com.metrolist.android.local.scanner.LocalMediaScanner
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -40,6 +42,23 @@ enum class LocalMusicTab {
     ARTISTS,
     ALBUMS,
     SONGS,
+}
+
+internal fun List<LocalAudioTrack>.sortedForPlayback(order: LocalSortOrder): List<LocalAudioTrack> {
+    if (size < 2) return this
+    when (order) {
+        LocalSortOrder.DURATION_DESC -> return sortedByDescending { it.durationMs }
+        LocalSortOrder.DATE_MODIFIED_DESC -> return sortedByDescending { it.dateModified }
+        else -> Unit
+    }
+    // Normalize once per track rather than twice per comparator invocation.
+    val keyed =
+        map { track ->
+            val text = if (order == LocalSortOrder.ARTIST_ASC) track.artist else track.title
+            text.lowercase() to track
+        }
+    val sorted = if (order == LocalSortOrder.TITLE_DESC) keyed.sortedByDescending { it.first } else keyed.sortedBy { it.first }
+    return sorted.map { it.second }
 }
 
 class LocalMusicViewModel(
@@ -92,14 +111,8 @@ class LocalMusicViewModel(
                             it.album.contains(query, ignoreCase = true)
                     }
                 }
-            when (sort) {
-                LocalSortOrder.TITLE_ASC -> list.sortedBy { it.title.lowercase() }
-                LocalSortOrder.TITLE_DESC -> list.sortedByDescending { it.title.lowercase() }
-                LocalSortOrder.ARTIST_ASC -> list.sortedBy { it.artist.lowercase() }
-                LocalSortOrder.DURATION_DESC -> list.sortedByDescending { it.durationMs }
-                LocalSortOrder.DATE_MODIFIED_DESC -> list.sortedByDescending { it.dateModified }
-            }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+            list.sortedForPlayback(sort)
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     val filteredFolders: StateFlow<List<LocalFolder>> =
         combine(scanResult, searchQuery, folderAliases, pinnedFolders) { res, query, aliases, pinned ->
@@ -117,7 +130,7 @@ class LocalMusicViewModel(
                 compareByDescending<LocalFolder> { it.path in pinned }
                     .thenBy { (aliases[it.path] ?: it.name).lowercase() }
             )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     val filteredArtists: StateFlow<List<LocalArtist>> =
         combine(scanResult, searchQuery) { res, query ->
@@ -126,7 +139,7 @@ class LocalMusicViewModel(
             } else {
                 res.artists.filter { it.name.contains(query, ignoreCase = true) }
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     val filteredAlbums: StateFlow<List<LocalAlbum>> =
         combine(scanResult, searchQuery) { res, query ->
@@ -138,7 +151,7 @@ class LocalMusicViewModel(
                         it.artist.contains(query, ignoreCase = true)
                 }
             }
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     init {
         if (hasStoragePermission(application)) {

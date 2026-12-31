@@ -9,6 +9,15 @@ import kotlin.test.assertTrue
 
 class NavigationTabPreferencesTest {
     @Test
+    fun localMusicAndDownloadsRemainIndependentStartupDestinations() {
+        assertEquals(Screen.LocalMusic, defaultOpenTabScreen("LOCAL_MUSIC"))
+        assertEquals(Screen.AutoPlaylist("downloaded"), defaultOpenTabScreen("DOWNLOADS"))
+        assertEquals("DOWNLOADS", normalizeDefaultOpenTab("LOCAL_MUSIC", false, false, false, false, true))
+        assertEquals("LOCAL_MUSIC", normalizeDefaultOpenTab("DOWNLOADS", false, false, false, true, false))
+        assertEquals("DOWNLOADS", normalizeDefaultOpenTab("DOWNLOADS", true, true, true, true, true))
+    }
+
+    @Test
     fun floatingNavigationBarIsOffByDefault() {
         assertFalse(Settings(MapSettings()).floatingNavBar)
     }

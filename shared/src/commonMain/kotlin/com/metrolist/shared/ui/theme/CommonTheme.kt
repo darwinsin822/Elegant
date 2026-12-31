@@ -38,10 +38,10 @@ import com.metrolist.shared.utils.artworkColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-val DefaultThemeColor = Color(0xFFE8C882)
+val DefaultThemeColor = Color(0xFFC4B5FD)
 
 // Warm champagne-gold fallback used when artwork has no usable dominant colour.
-val ArtworkFallbackSeedColor = Color(0xFFD4AF37)
+val ArtworkFallbackSeedColor = Color(0xFF8B5CF6)
 
 fun parseThemeSeedColor(value: Long): Color {
     if (value == 0L) return DefaultThemeColor

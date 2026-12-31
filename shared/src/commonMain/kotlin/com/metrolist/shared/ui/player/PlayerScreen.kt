@@ -155,6 +155,7 @@ import com.metrolist.shared.api.artwork.CanvasContentSource
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.constants.QueuePeekHeight
 import com.metrolist.shared.generated.resources.Res
+import com.metrolist.shared.generated.resources.appearance_player_style
 import com.metrolist.shared.generated.resources.action_like
 import com.metrolist.shared.generated.resources.album_art
 import com.metrolist.shared.generated.resources.cast
@@ -230,10 +231,10 @@ import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.navigation.blockInput
-import com.metrolist.shared.ui.player.rechord.DiscmanControls
 import com.metrolist.shared.ui.player.rechord.ElegantPlayerHost
 import com.metrolist.shared.ui.player.rechord.ElegantSkinPickerDialog
-import com.metrolist.shared.ui.player.rechord.LocalDiscmanControls
+import com.metrolist.shared.ui.player.rechord.ABLoopState
+import com.metrolist.shared.ui.player.rechord.ReChordStudioState
 import com.metrolist.shared.ui.player.rechord.MetroChordPlayerSkin
 import com.metrolist.shared.ui.player.rechord.VinylDiscFinish
 import com.metrolist.shared.ui.theme.BrandTheme
@@ -520,6 +521,7 @@ fun PlayerScreen(
     val toggleDisplayedLike = { if (displaysPlayingSong) viewModel.toggleLike() }
     val shareDisplayedSong = { if (displaysPlayingSong) viewModel.shareSong() }
     val copyDisplayedSongLink = { if (displaysPlayingSong) viewModel.copySongLink() }
+    SideEffect { onLyricsVisibleChange(uiState.isLyricsVisible) }
 
     val platform = LocalPlayerPlatform.current
     val playerConnection = LocalPlayerSession.current
@@ -591,8 +593,10 @@ fun PlayerScreen(
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showLyricsMenu by remember { mutableStateOf(false) }
     var showLyricsOffsetEditor by rememberSaveable(currentSong?.id) { mutableStateOf(false) }
-    val activeElegantSkin = Settings.shared.elegantPlayerSkin
-    var activeVinylFinish by rememberSaveable { mutableStateOf(VinylDiscFinish.OBSIDIAN) }
+    val activeElegantSkin = MetroChordPlayerSkin.entries.find { it.name == Settings.shared.elegantPlayerSkin } ?: MetroChordPlayerSkin.DISCMAN
+    var studioSettings by remember { mutableStateOf(ReChordStudioState()) }
+    var trackLoop by remember(currentSong?.id) { mutableStateOf(ABLoopState()) }
+    var activeVinylFinish by rememberSaveable { mutableStateOf(VinylDiscFinish.MATTE_BLACK) }
     var showElegantSkinPicker by remember { mutableStateOf(false) }
     val hapticManager = rememberMetrolistHaptics()
     var seekFeedback by remember { mutableStateOf<SeekFeedback?>(null) }
@@ -986,10 +990,6 @@ fun PlayerScreen(
             val queueSlideDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
             val queueCoversPlayer = !useLandscapeLayout && queueSheetState.isSettledExpanded
             val contentActive = playerContentState.isActive && !queueCoversPlayer
-            SideEffect { onLyricsVisibleChange(contentActive && uiState.isLyricsVisible) }
-            DisposableEffect(Unit) {
-                onDispose { onLyricsVisibleChange(false) }
-            }
             val hasVisibleVideoTransitionIndicator =
                 isVideoModeResolving &&
                     showVideoButton &&
@@ -1050,19 +1050,6 @@ fun PlayerScreen(
                 }
 
             CompositionLocalProvider(
-                LocalDiscmanControls provides
-                    if (activeElegantSkin == MetroChordPlayerSkin.DISCMAN) {
-                        DiscmanControls(
-                            queueIndex = currentQueueIndex,
-                            shuffle = isShuffleOn,
-                            repeatMode = repeatMode,
-                            seekable = !uiState.isResourceLive && uiState.duration > 0L,
-                            onShuffle = viewModel::toggleShuffle,
-                            onRepeat = viewModel::toggleRepeat,
-                        )
-                    } else {
-                        null
-                    },
                 LocalPlayerTrackArtwork provides trackPresentation.artwork,
                 LocalPlayerArtworkPrefetchUrls provides if (isScreenVisible) artworkPrefetchUrls else emptyList(),
                 LocalPlayerContentActive provides contentActive,
@@ -2527,22 +2514,23 @@ fun PlayerScreen(
                         }
                     }
 
-                    // Elegant Now Playing overlay.
+                    // Elegant ReChord-inspired Now Playing overlay (Vinyl / Picture Disc / Poster).
                     // Automatically yields to Elegant's full Lyrics, Queue, Video, or Fullscreen views.
                     if (
                         activeElegantSkin != MetroChordPlayerSkin.DEFAULT &&
                         !isFullscreen &&
                         !uiState.isVideoModeActive &&
                         !uiState.isLyricsVisible &&
-                        !queueSheetState.isExpanded &&
+                        queueSheetState.isCollapsed &&
                         !isTv
                     ) {
-                        DisposableEffect(viewModel, contentActive) {
-                            viewModel.setReChordVisible(contentActive)
-                            onDispose { viewModel.setReChordVisible(false) }
-                        }
                         ElegantPlayerHost(
                             skin = activeElegantSkin,
+                            studioState = studioSettings.copy(abLoop = trackLoop),
+                            onStudioChange = {
+                                trackLoop = it.abLoop
+                                studioSettings = it.copy(abLoop = ABLoopState())
+                            },
                             vinylFinish = activeVinylFinish,
                             viewModel = viewModel,
                             uiState = uiState,
@@ -2550,7 +2538,6 @@ fun PlayerScreen(
                             isLiked = isLiked,
                             volume = volume,
                             playerSession = playerConnection,
-                            outputDeviceName = castState.device?.name?.takeIf { castState.isConnected && it.isNotBlank() },
                             onSwitchSkin = { showElegantSkinPicker = true },
                             onMoreClick = { showPlayerMenu = true },
                             onLyricsClick = { viewModel.setLyricsVisible(true) },
@@ -2563,11 +2550,13 @@ fun PlayerScreen(
                     PopupVisibility(visible = showElegantSkinPicker) {
                         ElegantSkinPickerDialog(
                             currentSkin = activeElegantSkin,
+                            includeDiscman = true,
                             currentFinish = activeVinylFinish,
                             accentColor = uiState.dominantColor,
-                            onSelectSkin = { Settings.shared.elegantPlayerSkin = it },
-                            discmanLight = Settings.shared.discmanLight,
-                            onSelectLight = { Settings.shared.discmanLight = it },
+                            onSelectSkin = {
+                                Settings.shared.elegantPlayerSkin = it.name
+                                showElegantSkinPicker = false
+                            },
                             onSelectFinish = { activeVinylFinish = it },
                             onDismiss = { showElegantSkinPicker = false },
                         )
@@ -2584,7 +2573,16 @@ fun PlayerScreen(
                                 showPlayerMenu = false
                                 showSongDetails = true
                             },
-                            extraActions = landscapeMenuActions,
+                            extraActions =
+                                if (isTv) landscapeMenuActions else landscapeMenuActions +
+                                    PlayerMenuAction(
+                                        icon = MetrolistIcons.Outlined.Palette,
+                                        title = stringResource(Res.string.appearance_player_style),
+                                        onClick = {
+                                            showPlayerMenu = false
+                                            showElegantSkinPicker = true
+                                        },
+                                    ),
                         )
                     }
 

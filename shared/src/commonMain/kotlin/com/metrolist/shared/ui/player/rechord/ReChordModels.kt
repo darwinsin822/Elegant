@@ -14,38 +14,21 @@ import androidx.compose.ui.graphics.lerp
 /**
  * Available Now Playing visual skins ported from ReChord's aesthetic.
  */
-enum class MetroChordPlayerSkin {
+enum class MetroChordPlayerSkin(
+    val displayName: String? = null,
+) {
     /** Classic Elegant Expressive Now Playing */
-    DEFAULT,
+    DEFAULT("Clásico"),
 
     /** Gold/Obsidian spinning vinyl record with center artwork label & metallic tonearm */
-    VINYL,
+    VINYL("Vinilo Clásico"),
 
     /** Edge-to-edge picture-disc vinyl with subtle translucent grooves & metallic tonearm */
-    PICTURE_DISC,
+    PICTURE_DISC("Disco de Arte"),
 
     /** Curved-arc full-bleed cover art, curved seekbar & glowing word-by-word lyrics */
-    POSTER,
+    POSTER("Póster Letras"),
     DISCMAN,
-    ;
-
-    fun next(): MetroChordPlayerSkin =
-        when (this) {
-            DEFAULT -> VINYL
-            VINYL -> PICTURE_DISC
-            PICTURE_DISC -> POSTER
-            POSTER -> DISCMAN
-            DISCMAN -> DEFAULT
-        }
-
-    fun nextReChord(): MetroChordPlayerSkin =
-        when (this) {
-            VINYL -> PICTURE_DISC
-            PICTURE_DISC -> POSTER
-            POSTER -> DISCMAN
-            DISCMAN -> VINYL
-            DEFAULT -> VINYL
-        }
 }
 
 /**
@@ -128,28 +111,31 @@ data class ReChordPalette(
     val posterTintOverlay: Color,
 ) {
     companion object {
-        fun fromSeed(seedColor: Color): ReChordPalette {
-            val obsidianBase = Color(0xFF090A0D)
-            val champagneGold = Color(0xFFE8C882)
+        fun fromSeed(
+            seedColor: Color,
+            vinyl: Boolean = false,
+        ): ReChordPalette {
+            val obsidianBase = if (vinyl) Color.Black else Color(0xFF09090B)
+            val discLavender = Color(0xFFC4B5FD)
             val safeSeed =
                 if (seedColor == Color.Unspecified || seedColor.alpha < 0.1f) {
-                    champagneGold
+                    discLavender
                 } else {
                     seedColor
                 }
-            val deepBg = lerp(obsidianBase, safeSeed, 0.55f)
-            val bottomBg = lerp(obsidianBase, safeSeed, 0.22f)
+            val deepBg = lerp(obsidianBase, safeSeed, if (vinyl) 0.62f else 0.44f)
+            val bottomBg = lerp(obsidianBase, safeSeed, 0.18f)
             val buttonFill = lerp(Color(0xFF1A1B20), safeSeed, 0.28f).copy(alpha = 0.86f)
-            val accent = lerp(safeSeed, Color.White, 0.42f)
-            val accentSoft = lerp(safeSeed, Color.White, 0.62f)
+            val accent = lerp(safeSeed, discLavender, 0.52f)
+            val accentSoft = lerp(safeSeed, Color(0xFFEDE9FE), 0.38f)
             return ReChordPalette(
                 backgroundTop = deepBg,
                 backgroundBottom = bottomBg,
                 surfaceButton = buttonFill,
                 accent = accent,
                 accentSoft = accentSoft,
-                onBackground = Color(0xFFF7F2E8),
-                onBackgroundMuted = Color(0xFFF7F2E8).copy(alpha = 0.64f),
+                onBackground = Color(0xFFFAFAFA),
+                onBackgroundMuted = Color(0xFFFAFAFA).copy(alpha = 0.64f),
                 posterTintOverlay = lerp(Color(0xFF121216), safeSeed, 0.42f),
             )
         }

@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -59,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.metrolist.shared.ui.components.images.AsyncImage
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -78,7 +80,7 @@ fun ReChordVinylTurntable(
     isPictureDisc: Boolean,
     finish: VinylDiscFinish,
     modifier: Modifier = Modifier,
-    seedColor: Color = Color(0xFFE8C882),
+    seedColor: Color = Color(0xFFC4B5FD),
     studioConfig: VinylStudioConfig = VinylStudioConfig(),
     currentProgress: Float = 0f,
     onScrub: ((Float) -> Unit)? = null,
@@ -225,7 +227,12 @@ fun ReChordVinylTurntable(
                         .clip(CircleShape)
                         .background(Color(0xFF141416)),
                 ) {
-                    ReChordCover(artworkUrl as? String)
+                    AsyncImage(
+                        url = artworkUrl as? String,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 // Translucent vinyl grooves + specular sheen layered over picture disc
                 Canvas(
@@ -263,7 +270,12 @@ fun ReChordVinylTurntable(
                         .clip(CircleShape)
                         .background(Color(0xFF111113)),
                 ) {
-                    ReChordCover(artworkUrl as? String)
+                    AsyncImage(
+                        url = artworkUrl as? String,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 // Label ring & spindle pin
                 Canvas(modifier = Modifier.fillMaxSize()) {

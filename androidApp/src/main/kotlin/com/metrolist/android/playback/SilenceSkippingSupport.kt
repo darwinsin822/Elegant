@@ -23,6 +23,7 @@ import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioTrackBufferSizeProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
@@ -47,6 +48,7 @@ import kotlin.math.pow
 
 private const val MUSIC_MINIMUM_SILENCE_DURATION_US = 500_000L
 private const val MUSIC_SILENCE_THRESHOLD_DB = -50.0
+private const val MUSIC_PCM_BUFFER_US = 750_000
 
 internal class SilenceSkippingSupport(
     context: Context,
@@ -84,7 +86,14 @@ internal class SilenceSkippingSupport(
                     outputProvider = {
                         playoutTracker.wrap(
                             audioPositionDiagnostics.wrap(
-                                AudioTrackAudioOutputProvider.Builder(context).build(),
+                                AudioTrackAudioOutputProvider
+                                    .Builder(context)
+                                    .setAudioTrackBufferSizeProvider(
+                                        DefaultAudioTrackBufferSizeProvider
+                                            .Builder()
+                                            .setTargetPcmBufferDurationUs(MUSIC_PCM_BUFFER_US)
+                                            .build(),
+                                    ).build(),
                                 onOutputSignal = onOutputSignal,
                                 onOutputEvent =
                                     onAudioOutputEvent?.let { callback ->

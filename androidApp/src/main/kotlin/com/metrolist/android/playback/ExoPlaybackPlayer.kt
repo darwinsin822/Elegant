@@ -130,6 +130,7 @@ import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+import java.io.File
 import java.io.IOException
 import java.util.WeakHashMap
 import java.util.concurrent.TimeoutException
@@ -2073,6 +2074,7 @@ class ExoPlaybackPlayer(
                     meterActive = AudioSpectrumMeter.hasConsumers.value,
                     audioResourceAvailable = resource != null,
                     outputFailed = offloadFailed,
+                    isNetworkStream = resource?.networkUrl != null,
                 ).canOffload
         val mode =
             if (canOffload) AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED else AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
@@ -3960,6 +3962,12 @@ private fun buildDirectDataSourceFactory(
 ): DataSource.Factory {
     val size = if (video) resource.videoContentLengthBytes else resource.contentLengthBytes
     val url = if (video) checkNotNull(resource.videoUrl) else resource.url
+    if (url.startsWith("file:") && url.endsWith(".edc")) {
+        val file = File(checkNotNull(Uri.parse(url).path)).canonicalFile
+        require(file.parentFile == File(context.filesDir, "downloads").canonicalFile)
+        val source = DiscVault.Reader(file, resource.videoId).also(onSourceOpened)
+        return DataSource.Factory { SeekableMediaDataSource(source) }
+    }
     if (url.startsWith("${LegacyAudioFile.SCHEME}:")) {
         val path = checkNotNull(Uri.parse(url).path)
         val manifest = checkNotNull(LegacyAudioFile.fromPath(context, path))
@@ -3992,7 +4000,8 @@ private fun buildDirectDataSourceFactory(
     return DefaultDataSource.Factory(
         context,
         StatusReportingHttpDataSourceFactory(
-            DefaultHttpDataSource.Factory()
+            DefaultHttpDataSource
+                .Factory()
                 .setAllowCrossProtocolRedirects(resource.profileId == "live_radio")
                 .setDefaultRequestProperties(resource.headers),
             onResponseStatus,
@@ -4107,7 +4116,7 @@ private fun resourceSummary(resource: PlaybackResource): String =
 
 private class SeekableMediaDataSource(
     private val source: SeekableMediaSource,
-) : BaseDataSource(source !is LegacyAudioSource) {
+) : BaseDataSource(source !is LegacyAudioSource && source !is DiscVault.Reader) {
     private var opened = false
     private var uri = android.net.Uri.EMPTY
     private var readPosition = 0L

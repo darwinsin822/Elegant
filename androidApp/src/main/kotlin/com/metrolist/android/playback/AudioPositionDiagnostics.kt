@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
+import java.util.concurrent.atomic.AtomicReference
 
 internal class AudioPositionDiagnostics {
     @Volatile var details: Map<String, String> = emptyMap()
@@ -46,8 +47,14 @@ internal class AudioPositionDiagnostics {
                 val platformOutput = super.getAudioOutput(config)
                 val track = (platformOutput as? AudioTrackAudioOutput)?.audioTrack ?: return platformOutput
                 audioTrack = track
+                // Routing callbacks and the periodic probe keep device queries off the PCM clock's hot path.
+                val routeId = AtomicReference<Int?>(null)
+                val reportRoute: (AudioOutputSignal) -> Unit = { signal ->
+                    routeId.set(signal.routeId)
+                    onOutputSignal(signal)
+                }
                 val diagnosticOutput =
-                    onOutputEvent?.let { DiagnosticAudioOutput(platformOutput, config, it, onOutputSignal = onOutputSignal) }
+                    onOutputEvent?.let { DiagnosticAudioOutput(platformOutput, config, it, onOutputSignal = reportRoute) }
                         ?: platformOutput
                 val output =
                     if (Util.isEncodingLinearPcm(config.encoding) && !config.isOffload && !config.isTunneling) {
@@ -55,7 +62,7 @@ internal class AudioPositionDiagnostics {
                             diagnosticOutput,
                             Util.getPcmFrameSize(config.encoding, track.channelCount),
                             track::getTimestamp,
-                            { track.routedDevice?.id },
+                            routeId::get,
                         )
                     } else {
                         diagnosticOutput
@@ -70,7 +77,7 @@ internal class AudioPositionDiagnostics {
                         AudioRouting.OnRoutingChangedListener {
                             if (!released) {
                                 try {
-                                    onOutputSignal(track.routedDevice.outputSignal())
+                                    reportRoute(track.routedDevice.outputSignal())
                                 } catch (_: RuntimeException) {
                                     // A vendor routing getter must not interrupt playback.
                                 }
@@ -122,14 +129,15 @@ internal class AudioPositionDiagnostics {
             } else {
                 null
             }
+        val device = track.routedDevice
         return buildMap {
             put("audioPositionSampleNs", nowNs.toString())
             put("audioOutputPositionUs", positionUs.toString())
             put("audioOutputSpeed", outputSpeed.toString())
             put("audioPlaybackHeadFrames", Integer.toUnsignedLong(track.playbackHeadPosition).toString())
             put("audioSampleRate", config.sampleRate.toString())
-            put("audioRouteType", track.routedDevice?.type.toString())
-            put("audioRouteId", track.routedDevice?.id.toString())
+            put("audioRouteType", device?.type.toString())
+            put("audioRouteId", device?.id.toString())
             put("audioOutputOffload", config.isOffload.toString())
             put("audioBufferDurationUs", bufferDurationUs.toString())
             put("audioTrackLatencyMs", latencyMs.toString())

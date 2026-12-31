@@ -51,15 +51,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.metrolist.shared.generated.resources.Res
-import com.metrolist.shared.generated.resources.elegant_player_skin
-import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.icons.MetrolistIcons
-import org.jetbrains.compose.resources.stringResource
 
 /**
  * Complete Now Playing Screen for **Elegant** with portrait and dedicated landscape layouts,
- * Vinyl Studio, turntable scratch scrubbing, and the
+ * Vinyl Studio & turntable scratch scrubbing, and the
  * ReChord Audio Studio hub.
  */
 @Composable
@@ -80,8 +76,6 @@ fun ElegantNowPlayingScreen(
     currentLyricLine: String,
     activeWordIndex: Int,
     secondaryLyricLine: String?,
-    automixStatus: String?,
-    outputDeviceName: String? = null,
     studioState: ReChordStudioState = ReChordStudioState(),
     lookAheadTracks: List<LookAheadTrackStatus> = emptyList(),
     onUpdateStudioState: (ReChordStudioState) -> Unit = {},
@@ -101,7 +95,8 @@ fun ElegantNowPlayingScreen(
     onDownloadClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val palette = remember(seedColor) { ReChordPalette.fromSeed(seedColor) }
+    val vinyl = skin == MetroChordPlayerSkin.VINYL
+    val palette = remember(seedColor, vinyl) { ReChordPalette.fromSeed(seedColor, vinyl) }
     val bgTop by animateColorAsState(palette.backgroundTop, tween(650), label = "bgTop")
     val bgBottom by animateColorAsState(palette.backgroundBottom, tween(650), label = "bgBottom")
     val accent by animateColorAsState(palette.accent, tween(550), label = "accent")
@@ -113,51 +108,18 @@ fun ElegantNowPlayingScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF090A0D))
+            .background(Color(0xFF09090B))
             .background(
                 Brush.verticalGradient(
                     0.0f to bgTop.copy(alpha = 1f),
                     0.55f to bgBottom.copy(alpha = 1f),
-                    1.0f to Color(0xFF090A0D),
+                    1.0f to if (vinyl) Color.Black else Color(0xFF09090B),
                 ),
             ),
     ) {
         val isLandscape = maxWidth > maxHeight
 
-        if (skin == MetroChordPlayerSkin.DISCMAN) {
-            val discmanControls =
-                LocalDiscmanControls.current ?: DiscmanControls(
-                    queueIndex = -1,
-                    shuffle = false,
-                    repeatMode = 0,
-                    seekable = true,
-                    onShuffle = {},
-                    onRepeat = {},
-                )
-            DiscmanPlayer(
-                controls = discmanControls,
-                light = Settings.shared.discmanLight.color,
-                artwork = artworkUrl as? String,
-                title = title,
-                artist = artist,
-                playing = isPlaying,
-                liked = isLiked,
-                rpmDegreesPerSecond = studioState.vinyl.rpm.degreesPerSecond,
-                progress = progress,
-                elapsed = currentTimeText,
-                duration = totalTimeText,
-                onSeek = onSeek,
-                onPrevious = onPrevious,
-                onNext = onNext,
-                onPlayPause = onTogglePlayPause,
-                onLike = onToggleLike,
-                onSkin = onSwitchSkin,
-                onStudio = { showAudioStudio = true },
-                onLyrics = onLyricsClick,
-                onQueue = onQueueClick,
-                onMore = onMoreClick,
-            )
-        } else if (isLandscape) {
+        if (isLandscape) {
             // ── Feature #9: Dedicated Landscape Mode Layout ──────────────────
             Row(
                 modifier = Modifier
@@ -222,7 +184,7 @@ fun ElegantNowPlayingScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        StudioActionsRow(
+                        StudioControlsRow(
                             abLoop = studioState.abLoop,
                             accent = accent,
                             onStudioClick = { showAudioStudio = true },
@@ -339,7 +301,6 @@ fun ElegantNowPlayingScreen(
                         label = "elegantSkinTransition",
                     ) { activeSkin ->
                         when (activeSkin) {
-                            MetroChordPlayerSkin.DISCMAN -> Unit
                             MetroChordPlayerSkin.POSTER -> {
                                 Column(
                                     modifier = Modifier
@@ -370,6 +331,7 @@ fun ElegantNowPlayingScreen(
                                 }
                             }
 
+                            MetroChordPlayerSkin.DISCMAN,
                             MetroChordPlayerSkin.VINYL,
                             MetroChordPlayerSkin.PICTURE_DISC,
                             MetroChordPlayerSkin.DEFAULT,
@@ -408,7 +370,7 @@ fun ElegantNowPlayingScreen(
                     ) {
                         FloatingControlButton(
                             icon = MetrolistIcons.Outlined.Sync,
-                            contentDescription = stringResource(Res.string.elegant_player_skin),
+                            contentDescription = "Cambiar estilo (${skin.displayName})",
                             containerColor = btnFill,
                             iconTint = accent,
                             outlined = true,
@@ -552,7 +514,7 @@ fun ElegantNowPlayingScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                StudioActionsRow(
+                StudioControlsRow(
                     abLoop = studioState.abLoop,
                     accent = accent,
                     onStudioClick = { showAudioStudio = true },
@@ -572,18 +534,6 @@ fun ElegantNowPlayingScreen(
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
-
-                if (!automixStatus.isNullOrBlank()) {
-                    Text(
-                        text = automixStatus,
-                        color = palette.onBackground.copy(alpha = 0.44f),
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                    )
-                }
 
                 // ── Track Continuity Progress Bar (Seekbar) ──────────────────
                 TrackContinuitySeekbar(
@@ -674,21 +624,6 @@ fun ElegantNowPlayingScreen(
                     )
                 }
 
-                if (!outputDeviceName.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = outputDeviceName,
-                        color = palette.onBackgroundMuted.copy(alpha = 0.75f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.Center,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(onClick = onOutputClick)
-                                .padding(bottom = 10.dp),
-                    )
-                }
             }
         }
 
@@ -726,7 +661,7 @@ fun ElegantNowPlayingScreen(
 }
 
 @Composable
-private fun StudioActionsRow(
+private fun StudioControlsRow(
     abLoop: ABLoopState,
     accent: Color,
     onStudioClick: () -> Unit,

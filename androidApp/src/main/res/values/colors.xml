@@ -6,11 +6,11 @@
   Licencia: GPL-3.0
 -->
 <resources>
-    <color name="startup_background">#FF090A0D</color>
-    <color name="teal_200">#FFE8C882</color>
-    <color name="teal_700">#FF090A0D</color>
-    <color name="ic_launcher_background">#FF090A0D</color>
-    <color name="ic_launcher_glyph">#FFE8C882</color>
+    <color name="startup_background">#FF09090B</color>
+    <color name="teal_200">#FFC4B5FD</color>
+    <color name="teal_700">#FF09090B</color>
+    <color name="ic_launcher_background">#FF09090B</color>
+    <color name="ic_launcher_glyph">#FFC4B5FD</color>
 
     <color name="widget_text_primary">@color/widget_on_surface</color>
     <color name="widget_text_secondary">@color/widget_on_surface_variant</color>

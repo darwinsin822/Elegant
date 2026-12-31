@@ -108,7 +108,7 @@ class AudioRangeRetryTest {
                 manager.downloadSong(song, resource, onProgress = { bytes, _ ->
                     synchronized(progress) { progress += bytes to largestPrefix.values.sumOf(AtomicLong::get) }
                 })
-                assertArrayEquals(audio, File(checkNotNull(database.dao().cachedAudio(song.id)).filePath).readBytes())
+                assertArrayEquals(audio, File(checkNotNull(database.dao().cachedAudio(song.id)).filePath).readDownload(song.id))
                 assertEquals(0, singleRequests.get())
                 assertEquals(mapOf(0L to 1, CHUNK_BYTES.toLong() to 2, 2L * CHUNK_BYTES to 1), attempts.mapValues { it.value.get() })
                 assertEquals(audio.size + 300 * 1024L, transferred.get())
@@ -137,7 +137,7 @@ class AudioRangeRetryTest {
                     }.build()
             withManager(client, audio.size) { manager, database, song, resource ->
                 manager.downloadSong(song, resource)
-                assertArrayEquals(audio, File(checkNotNull(database.dao().cachedAudio(song.id)).filePath).readBytes())
+                assertArrayEquals(audio, File(checkNotNull(database.dao().cachedAudio(song.id)).filePath).readDownload(song.id))
                 assertEquals(1, singleRequests.get())
                 assertTrue(attempts.values.all { it.get() <= 3 })
                 assertEquals(3, attempts.values.maxOf(AtomicInteger::get))
@@ -166,7 +166,7 @@ class AudioRangeRetryTest {
                     }.build()
             withManager(client, audio.size) { manager, database, song, resource ->
                 manager.downloadSong(song, resource)
-                assertArrayEquals(audio, File(checkNotNull(database.dao().cachedAudio(song.id)).filePath).readBytes())
+                assertArrayEquals(audio, File(checkNotNull(database.dao().cachedAudio(song.id)).filePath).readDownload(song.id))
                 assertEquals(1, singleRequests.get())
                 assertTrue(attempts.isNotEmpty())
                 assertTrue(attempts.values.all { it.get() == 1 })
@@ -263,7 +263,7 @@ class AudioRangeRetryTest {
                 rangeChunkSizeBytes = CHUNK_BYTES.toLong(),
             )
         try {
-            test(AudioCacheManager(context, database, client), database, song, resource)
+            test(AudioCacheManager(context, database, client) { testVaultKey }, database, song, resource)
         } finally {
             database.close()
             File(context.filesDir, "downloads").deleteRecursively()

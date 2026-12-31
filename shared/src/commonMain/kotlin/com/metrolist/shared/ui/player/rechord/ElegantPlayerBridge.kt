@@ -9,17 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.metrolist.shared.model.LyricsEntry
 import com.metrolist.shared.playback.PlayerSession
-import com.metrolist.shared.ui.player.LocalPlayerContentActive
 import com.metrolist.shared.viewmodels.PlayerViewModel
-import kotlinx.coroutines.delay
 
 /**
  * Computes the active lyric line, active word index (using true word-by-word
@@ -50,7 +44,11 @@ fun resolveActiveLyric(
 
     val entry = lyrics[idx]
     val nextTime = lyrics.getOrNull(idx + 1)?.time ?: entry.endTime ?: (entry.time + 4_000L)
-    val wordCount = entry.text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+    val wordCount =
+        entry.text
+            .trim()
+            .split(Regex("\\s+"))
+            .count { it.isNotEmpty() }
 
     val activeWord =
         if (!entry.words.isNullOrEmpty()) {
@@ -79,11 +77,13 @@ fun formatElegantTime(ms: Long): String {
 
 /**
  * Self-contained wrapper that connects [ElegantNowPlayingScreen] directly to
- * Elegant's [PlayerViewModel] and [PlayerSession] with live 100ms progress/lyrics sync.
+ * Elegant's [PlayerViewModel] and [PlayerSession] with playback-driven progress and lyrics.
  */
 @Composable
 fun ElegantPlayerHost(
     skin: MetroChordPlayerSkin,
+    studioState: ReChordStudioState,
+    onStudioChange: (ReChordStudioState) -> Unit,
     vinylFinish: VinylDiscFinish,
     viewModel: PlayerViewModel,
     uiState: PlayerViewModel.PlayerUiState,
@@ -91,7 +91,6 @@ fun ElegantPlayerHost(
     isLiked: Boolean,
     volume: Float,
     playerSession: PlayerSession?,
-    outputDeviceName: String?,
     onSwitchSkin: () -> Unit,
     onMoreClick: () -> Unit,
     onLyricsClick: () -> Unit,
@@ -99,82 +98,79 @@ fun ElegantPlayerHost(
     onQueueClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var livePositionMs by remember(currentSong?.id) {
-        mutableLongStateOf(viewModel.currentPosition.value.coerceAtLeast(0L))
-    }
-
-    var studioState by remember { mutableStateOf(ReChordStudioState()) }
-    val latestStudioState by rememberUpdatedState(studioState)
-    val latestDurationMs by rememberUpdatedState(
-        (if (currentSong?.id == uiState.currentSong?.id) uiState.duration else currentSong?.duration ?: 0L)
-            .coerceAtLeast(0L),
-    )
-    val latestIsLive by rememberUpdatedState(uiState.isResourceLive)
-
-    val contentActive = LocalPlayerContentActive.current
-    LaunchedEffect(currentSong?.id, uiState.isPlaying, contentActive, studioState.abLoop.isActive) {
-        if (!contentActive && !latestStudioState.abLoop.isActive) return@LaunchedEffect
-        while (true) {
-            val pos = viewModel.currentPosition.value.coerceAtLeast(0L)
-            livePositionMs = pos
-            val loop = latestStudioState.abLoop
-            val dur = latestDurationMs
-            if (!latestIsLive && dur > 0L && loop.isActive) {
-                val endMs = (loop.pointB!! * dur).toLong()
-                if (pos >= endMs) {
-                    viewModel.seekToPosition((loop.pointA!! * dur).toLong())
-                }
-            }
-            delay(if (uiState.isPlaying) 100L else 450L)
+    val position by viewModel.currentPosition.collectAsState()
+    val livePositionMs = position.coerceAtLeast(0L)
+    val durationMs = (if (currentSong?.id == uiState.currentSong?.id) uiState.duration else currentSong?.duration ?: 0L).coerceAtLeast(0L)
+    val loop = studioState.abLoop
+    if (!uiState.isResourceLive && durationMs > 0 && loop.isActive) {
+        LaunchedEffect(currentSong?.id, loop, durationMs, viewModel) {
+            val endMs = (checkNotNull(loop.pointB) * durationMs).toLong()
+            val startMs = (checkNotNull(loop.pointA) * durationMs).toLong()
+            viewModel.currentPosition.collect { if (it >= endMs) viewModel.seekToPosition(startMs) }
         }
     }
 
-    val durationMs = latestDurationMs
     val progress = if (durationMs > 0L) (livePositionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
-    val lookAheadTracks = remember(currentSong?.id, currentSong?.title, uiState.isPlaying) {
-        buildList {
-            currentSong?.let {
-                add(LookAheadTrackStatus(title = it.title, isReady = true, label = if (uiState.isPlaying) "ACTIVA" else "LISTA"))
+    val lookAheadTracks =
+        remember(currentSong?.id, currentSong?.title, uiState.isPlaying) {
+            buildList {
+                currentSong?.let {
+                    add(LookAheadTrackStatus(title = it.title, isReady = true, label = if (uiState.isPlaying) "ACTIVA" else "LISTA"))
+                }
             }
         }
+
+    val artistLine =
+        remember(currentSong?.artists) {
+            currentSong?.artists?.joinToString(", ") { it.name }.orEmpty()
+        }
+
+    if (skin == MetroChordPlayerSkin.DISCMAN) {
+        DiscmanPlayer(
+            uiState = uiState,
+            viewModel = viewModel,
+            song = currentSong,
+            artist = artistLine,
+            liked = isLiked,
+            position = livePositionMs,
+            duration = durationMs,
+            studio = studioState,
+            tracks = lookAheadTracks,
+            onStudioChange = onStudioChange,
+            onSwitchSkin = onSwitchSkin,
+            onLyrics = onLyricsClick,
+            onQueue = onQueueClick,
+            onMore = onMoreClick,
+            modifier = modifier,
+        )
+        return
     }
 
     val manualLyricsRev by ManualLyricsStore.revision.collectAsState()
-    val effectiveLyrics = remember(uiState.lyrics, currentSong?.id, durationMs, manualLyricsRev) {
-        val raw = ManualLyricsStore.getRawLyrics(currentSong?.id)
-        if (!raw.isNullOrBlank()) {
-            ManualLyricsStore.toLyricsEntries(raw, durationMs).first
-        } else {
-            uiState.lyrics
+    val effectiveLyrics =
+        remember(uiState.lyrics, currentSong?.id, durationMs, manualLyricsRev) {
+            val raw = ManualLyricsStore.getRawLyrics(currentSong?.id)
+            if (!raw.isNullOrBlank()) {
+                ManualLyricsStore.toLyricsEntries(raw, durationMs).first
+            } else {
+                uiState.lyrics
+            }
         }
-    }
 
-    val lyricSnapshot = remember(effectiveLyrics, livePositionMs, uiState.lyricsOffsetMs) {
-        resolveActiveLyric(effectiveLyrics, livePositionMs, uiState.lyricsOffsetMs)
-    }
-
-    val artistLine = remember(currentSong?.artists) {
-        currentSong?.artists?.joinToString(", ") { it.name }.orEmpty()
-    }
-
-    val remainingSec = ((durationMs - livePositionMs).coerceAtLeast(0L) / 1000L).toInt()
-    val automixStatus =
-        when {
-            uiState.isResourceLive -> "Radio en vivo · Elegant Audio Engine"
-            durationMs > 0L && remainingSec in 1..20 -> "Automix · crossfading in $remainingSec s"
-            uiState.isPlaying -> "Automix · analysing both tracks..."
-            else -> null
+    val lyricSnapshot =
+        remember(effectiveLyrics, livePositionMs, uiState.lyricsOffsetMs) {
+            resolveActiveLyric(effectiveLyrics, livePositionMs, uiState.lyricsOffsetMs)
         }
 
     ElegantNowPlayingScreen(
         skin = skin,
         vinylFinish = vinylFinish,
-        seedColor = uiState.gradientColors.firstOrNull() ?: uiState.dominantColor,
+        seedColor = uiState.dominantColor,
         songId = currentSong?.id.orEmpty(),
         title = currentSong?.title.orEmpty(),
         artist = artistLine,
-        artworkUrl = currentSong?.displayThumbnail ?: currentSong?.thumbnail,
+        artworkUrl = currentSong?.displayThumbnail,
         isPlaying = uiState.isPlaying,
         isLiked = isLiked,
         progress = progress,
@@ -184,11 +180,9 @@ fun ElegantPlayerHost(
         currentLyricLine = lyricSnapshot.lineText,
         activeWordIndex = lyricSnapshot.activeWordIndex,
         secondaryLyricLine = lyricSnapshot.secondaryText,
-        automixStatus = automixStatus,
-        outputDeviceName = outputDeviceName,
         studioState = studioState,
         lookAheadTracks = lookAheadTracks,
-        onUpdateStudioState = { studioState = it },
+        onUpdateStudioState = onStudioChange,
         onSwitchSkin = onSwitchSkin,
         onMoreClick = onMoreClick,
         onToggleLike = { viewModel.toggleLike() },
@@ -201,11 +195,12 @@ fun ElegantPlayerHost(
             }
         },
         onVolumeChange = { newVolume ->
-            val maxAllowed = if (studioState.dac.perDeviceMemoryEnabled) {
-                studioState.dac.activeSafeCapPercent / 100f
-            } else {
-                1f
-            }
+            val maxAllowed =
+                if (studioState.dac.perDeviceMemoryEnabled) {
+                    studioState.dac.activeSafeCapPercent / 100f
+                } else {
+                    1f
+                }
             playerSession?.setVolume(newVolume.coerceIn(0f, maxAllowed))
         },
         onLyricsClick = onLyricsClick,
